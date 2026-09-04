@@ -1,0 +1,66 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/player/player_idle.png" id="2_body"]
+[ext_resource type="Texture2D" path="res://assets/sprites/player/player_arm_disintegrate.png" id="3_arm"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fx/beam_core.png" id="4_beam"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fx/beam_muzzle.png" id="5_muzzle"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fx/beam_impact.png" id="6_impact"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fx/transmute_circle.png" id="7_circle"]
+
+[sub_resource type="RectangleShape2D" id="player_shape"]
+size = Vector2(10, 20)
+
+[sub_resource type="CircleShape2D" id="beam_shape"]
+radius = 4.0
+
+[node name="Player" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 9
+script = ExtResource("1_script")
+
+[node name="Body" type="Sprite2D" parent="."]
+texture = ExtResource("2_body")
+centered = false
+offset = Vector2(-12, -24)
+hframes = 4
+
+[node name="AimArm" type="Sprite2D" parent="."]
+position = Vector2(4, -13)
+texture = ExtResource("3_arm")
+hframes = 8
+
+[node name="Beam" type="Line2D" parent="."]
+texture_repeat = 2
+width = 8.0
+texture = ExtResource("4_beam")
+texture_mode = 1
+joint_mode = 2
+begin_cap_mode = 0
+end_cap_mode = 0
+
+[node name="BeamCast" type="ShapeCast2D" parent="."]
+shape = SubResource("beam_shape")
+collision_mask = 13
+max_results = 8
+collide_with_areas = false
+
+[node name="BeamMuzzle" type="Sprite2D" parent="."]
+texture = ExtResource("5_muzzle")
+
+[node name="BeamImpact" type="Sprite2D" parent="."]
+texture = ExtResource("6_impact")
+hframes = 4
+
+[node name="TransmuteCircle" type="Sprite2D" parent="."]
+texture = ExtResource("7_circle")
+hframes = 6
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+position = Vector2(0, -10)
+shape = SubResource("player_shape")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(0, -32)
+position_smoothing_enabled = true
+position_smoothing_speed = 8.0

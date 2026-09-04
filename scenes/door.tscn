@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/door.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/objects/door.png" id="2_tex"]
+
+[sub_resource type="RectangleShape2D" id="door_shape"]
+size = Vector2(12, 28)
+
+[node name="Door" type="Area2D"]
+collision_layer = 16
+collision_mask = 2
+script = ExtResource("1_script")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")
+centered = false
+offset = Vector2(-8, -32)
+hframes = 2
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+position = Vector2(0, -16)
+shape = SubResource("door_shape")

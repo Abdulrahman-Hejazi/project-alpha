@@ -1,0 +1,297 @@
+extends CharacterBody2D
+## Alchemist player controller: mouse aim snapped to 8 directions,
+## left hand Create, right hand Disintegrate.
+##
+## Art contract (see assets/ASSETS.md):
+##   body sheets are 24x24 strips, drawn facing right, origin at the feet
+##   aim-arm sheets are 8 frames of 16x16 in sheet order E, NE, N, NW, W, SW, S, SE
+##   the shoulder anchor sits at (4, -13) from the feet origin, mirrored when facing left
+
+# Sheet order, counter-clockwise from east. Index with aim_frame().
+const DIRS: Array[Vector2] = [
+	Vector2(1, 0), Vector2(1, -1), Vector2(0, -1), Vector2(-1, -1),
+	Vector2(-1, 0), Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1),
+]
+
+const SHOULDER := Vector2(4, -13)
+const HAND_REACH := 6.0  # matches where the glove is drawn in the aim-arm art
+
+const BODY_ANIMS := {
+	"idle": {"tex": preload("res://assets/sprites/player/player_idle.png"), "frames": 4, "fps": 6.0},
+	"run":  {"tex": preload("res://assets/sprites/player/player_run.png"),  "frames": 4, "fps": 10.0},
+	"jump": {"tex": preload("res://assets/sprites/player/player_jump.png"), "frames": 1, "fps": 1.0},
+	"hurt": {"tex": preload("res://assets/sprites/player/player_hurt.png"), "frames": 1, "fps": 1.0},
+	"cast": {"tex": preload("res://assets/sprites/player/player_cast.png"), "frames": 3, "fps": 12.0},
+}
+
+const ARM_CREATE := preload("res://assets/sprites/player/player_arm_create.png")
+const ARM_DISINTEGRATE := preload("res://assets/sprites/player/player_arm_disintegrate.png")
+const CreatedBlockScene := preload("res://scenes/created_block.tscn")
+
+@export_group("Movement")
+@export var speed := 110.0
+@export var jump_velocity := -265.0
+@export var gravity := 900.0
+
+@export_group("Create (left hand)")
+@export var throw_speed := 285.0
+@export var create_cooldown := 0.35
+## POC limiter. The design doc leaves the limiter undecided (cooldown vs. cost vs.
+## cap); this is the cap variant so playtesting has something to push against.
+## Oldest block despawns when the cap is exceeded.
+@export var max_created_blocks := 12
+
+@export_group("Survival")
+@export var max_health := 100.0
+## Brief mercy window after taking a hit, so a chasing enemy can't drain you in
+## a single overlap.
+@export var hurt_invuln := 0.6
+## Falling past this Y respawns the player. The level sets it from its own bounds.
+@export var fall_kill_y := 400.0
+
+@export_group("Disintegrate (right hand)")
+@export var beam_range := 190.0
+@export var beam_dps := 70.0
+
+@onready var body: Sprite2D = $Body
+@onready var arm: Sprite2D = $AimArm
+@onready var beam: Line2D = $Beam
+@onready var beam_cast: ShapeCast2D = $BeamCast
+@onready var muzzle: Sprite2D = $BeamMuzzle
+@onready var impact: Sprite2D = $BeamImpact
+@onready var circle: Sprite2D = $TransmuteCircle
+
+var facing := 1
+var aim_dir := Vector2.RIGHT
+var _anim := ""
+var _anim_time := 0.0
+var _create_cd := 0.0
+var _cast_hold := 0.0
+var _circle_time := -1.0
+var _blocks: Array[Node2D] = []
+var _spawn_point := Vector2.ZERO
+var health := 0.0
+var _invuln := 0.0
+var _hurt_hold := 0.0
+
+
+signal died
+signal health_changed(current: float, maximum: float)
+
+
+func _ready() -> void:
+	add_to_group("player")
+	_spawn_point = global_position
+	health = max_health
+	health_changed.emit(health, max_health)
+	_set_anim("idle")
+	beam.visible = false
+	muzzle.visible = false
+	impact.visible = false
+	circle.visible = false
+
+
+func _physics_process(delta: float) -> void:
+	_create_cd = maxf(0.0, _create_cd - delta)
+	_cast_hold = maxf(0.0, _cast_hold - delta)
+	_invuln = maxf(0.0, _invuln - delta)
+	_hurt_hold = maxf(0.0, _hurt_hold - delta)
+
+	_move(delta)
+	if global_position.y > fall_kill_y:
+		die()
+		return
+	_update_aim()
+
+	if Input.is_action_just_pressed("create") and _create_cd == 0.0:
+		_do_create()
+	_do_disintegrate(delta if Input.is_action_pressed("disintegrate") else -1.0)
+
+	_update_anim(delta)
+
+
+# --------------------------------------------------------------- movement ---
+
+func _move(delta: float) -> void:
+	var dir := Input.get_axis("move_left", "move_right")
+	velocity.x = dir * speed
+	if not is_on_floor():
+		velocity.y += gravity * delta
+	elif Input.is_action_just_pressed("jump"):
+		velocity.y = jump_velocity
+	move_and_slide()
+
+
+# -------------------------------------------------------------- 8-way aim ---
+
+## Snap an arbitrary vector to one of 8 directions and return the sheet frame.
+## Negated angle because the sheet runs counter-clockwise while Godot's Y is down.
+static func aim_frame(v: Vector2) -> int:
+	return wrapi(int(round(-v.angle() / (PI / 4.0))), 0, 8)
+
+
+func _update_aim() -> void:
+	# Aim follows the mouse, snapped to the 8 directions the art supports.
+	# Measured from the shoulder, not the body origin, so the arm points where the
+	# cursor actually is rather than being biased by the sprite's foot pivot.
+	var v := get_local_mouse_position() - arm.position
+	if v == Vector2.ZERO:
+		v = Vector2(facing, 0)
+	if not is_zero_approx(v.x):
+		facing = 1 if v.x > 0.0 else -1
+
+	var frame := aim_frame(v)
+	aim_dir = DIRS[frame].normalized()
+	arm.frame = frame
+
+	body.flip_h = facing < 0
+	arm.position = Vector2(SHOULDER.x * facing, SHOULDER.y)
+
+	# Only show the overlay arm while a hand is actually in use; otherwise the
+	# body sheet's own arm reads better.
+	if Input.is_action_pressed("disintegrate"):
+		arm.texture = ARM_DISINTEGRATE
+		arm.visible = true
+	elif _cast_hold > 0.0:
+		arm.texture = ARM_CREATE
+		arm.visible = true
+	else:
+		arm.visible = false
+
+
+func hand_position() -> Vector2:
+	return arm.position + aim_dir * HAND_REACH
+
+
+# ------------------------------------------------------- left hand: create ---
+
+func _do_create() -> void:
+	_create_cd = create_cooldown
+	_cast_hold = 0.25
+	_circle_time = 0.0
+	circle.visible = true
+	circle.frame = 0
+	circle.position = hand_position()
+
+	var block := CreatedBlockScene.instantiate() as Node2D
+	block.thrower = self  # set before add_child so _ready() sees it
+	block.global_position = global_position + hand_position() + aim_dir * 10.0
+	get_parent().add_child(block)
+	block.linear_velocity = aim_dir * throw_speed
+	block.tree_exited.connect(func(): _blocks.erase(block))
+
+	_blocks.append(block)
+	while _blocks.size() > max_created_blocks:
+		var oldest: Node2D = _blocks.pop_front()
+		if is_instance_valid(oldest):
+			oldest.disintegrate(9999.0)
+
+
+# ------------------------------------------- right hand: disintegrate beam ---
+
+func _do_disintegrate(delta: float) -> void:
+	var firing := delta >= 0.0
+	beam.visible = firing
+	muzzle.visible = firing
+	if not firing:
+		impact.visible = false
+		return
+
+	var origin := hand_position()
+	beam_cast.position = origin
+	beam_cast.target_position = aim_dir * beam_range
+	beam_cast.force_shapecast_update()
+
+	# The beam sprite is 8px thick, so its hitbox is a 4px-radius shape rather than
+	# a zero-width ray - otherwise the beam visibly crosses a block and misses it.
+	# ShapeCast2D returns every overlap, so pick the nearest one by hand.
+	var endpoint := origin + aim_dir * beam_range
+	var target: Object = null
+	var best := INF
+	for i in beam_cast.get_collision_count():
+		var point := to_local(beam_cast.get_collision_point(i))
+		var d := origin.distance_squared_to(point)
+		if d < best:
+			best = d
+			endpoint = point
+			target = beam_cast.get_collider(i)
+
+	if target and target.has_method("disintegrate"):
+		target.disintegrate(beam_dps * delta)
+
+	beam.points = PackedVector2Array([origin, endpoint])
+	muzzle.position = origin
+	impact.visible = target != null
+	impact.position = endpoint
+	impact.frame = int(Time.get_ticks_msec() / 60.0) % 4
+
+
+# ------------------------------------------------------------------ death ---
+
+func take_damage(amount: float) -> void:
+	if _invuln > 0.0:
+		return
+	_invuln = hurt_invuln
+	_hurt_hold = 0.25
+	health -= amount
+	health_changed.emit(health, max_health)
+	if health <= 0.0:
+		die()
+
+
+func die() -> void:
+	died.emit()
+	respawn()
+
+
+func respawn() -> void:
+	velocity = Vector2.ZERO
+	global_position = _spawn_point
+	health = max_health
+	health_changed.emit(health, max_health)
+	_invuln = hurt_invuln
+	_cast_hold = 0.0
+	_create_cd = 0.0
+	# Created terrain is permanent by design, so it deliberately survives a death.
+
+
+# -------------------------------------------------------------- animation ---
+
+func _set_anim(name: String) -> void:
+	if _anim == name:
+		return
+	_anim = name
+	_anim_time = 0.0
+	var a: Dictionary = BODY_ANIMS[name]
+	body.texture = a["tex"]
+	body.hframes = a["frames"]
+	body.frame = 0
+
+
+func _update_anim(delta: float) -> void:
+	if _hurt_hold > 0.0:
+		_set_anim("hurt")
+	elif _cast_hold > 0.0:
+		_set_anim("cast")
+	elif not is_on_floor():
+		_set_anim("jump")
+	elif absf(velocity.x) > 5.0:
+		_set_anim("run")
+	else:
+		_set_anim("idle")
+
+	# blink while the mercy window is running so the state is visible
+	body.modulate.a = 0.45 if _invuln > 0.0 and int(_invuln * 20.0) % 2 == 0 else 1.0
+
+	var a: Dictionary = BODY_ANIMS[_anim]
+	_anim_time += delta
+	body.frame = int(_anim_time * float(a["fps"])) % int(a["frames"])
+
+	if _circle_time >= 0.0:
+		_circle_time += delta
+		var f := int(_circle_time * 18.0)
+		if f >= 6:
+			circle.visible = false
+			_circle_time = -1.0
+		else:
+			circle.frame = f

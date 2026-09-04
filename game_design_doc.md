@@ -1,0 +1,102 @@
+# Alchemist RPG — POC Game Design Document
+
+## Overview
+A 2D side-view action RPG about a mage who fights using two alchemical hand abilities inspired by *Fullmetal Alchemist*-style transmutation circles: one hand **creates**, the other **disintegrates**. The player battles both normal humans (melee/gun users) and elemental mage enemies while unlocking new abilities as they level up. Story and end goal (e.g. gathering artifacts) are not finalized yet — this POC focuses on proving the core combat/ability loop.
+
+**Engine:** Godot
+**Perspective:** 2D, side-view
+**Scope:** Proof of Concept — 5 levels, core mechanics only (no full story, inventory, or artifact systems yet)
+
+---
+
+## Core Mechanics
+
+### General Input Model
+- Both hands aim using an **8-directional system**: horizontal, vertical, and diagonal.
+- Aim direction is derived from movement/directional input at the moment an ability is triggered.
+
+### Left Hand — Create
+- **Trigger type:** Press (instant trigger, not held)
+- **Effect:** Spawns a wall/floor object at the hand, then **throws it** in the aimed direction as a physics object (gravity-affected, arcs depending on angle).
+- **On landing/impact:** The object becomes **permanent** terrain (wall or floor), usable for cover, platforming, or blocking enemy paths/projectiles.
+- **Design considerations for later tuning:**
+  - Since objects are permanent, unlimited creation could break level design (staircase-over-obstacle cheese, screen clutter). Plan to add a limiter later: cooldown, resource cost, and/or a cap on simultaneous created objects (oldest despawns when a new one is placed).
+  - Thrown objects need collision detection with existing level geometry so they land cleanly rather than clipping or landing at awkward angles.
+
+### Right Hand — Disintegrate
+- **Trigger type:** Hold (continuous, not a discrete strike)
+- **Effect:** Fires a **continuous beam (laser-like, hitscan)** from the hand in the aimed direction while the button is held.
+- **On contact:** Destroys/damages anything flagged as damageable or destructible — enemies, projectiles, obstacles, or created walls/floors.
+- **Releasing the button:** Stops the beam immediately.
+- **Aiming:** Uses the same 8-directional system as Create (horizontal/vertical/diagonal).
+
+### Design Asymmetry (intentional)
+| | Create (Left Hand) | Disintegrate (Right Hand) |
+|---|---|---|
+| Trigger | Press (instant) | Hold (continuous) |
+| Behavior | Physics object, thrown, gravity-affected | Instant beam, hitscan, no travel time |
+| Result | Permanent terrain | Destroys damageable/destructible targets |
+| Theme | Making | Unmaking |
+
+---
+
+## Enemy Types
+
+### Normal Humans
+- **Melee** — rush/close-distance attack patterns, tests player's ability to use Create for cover or block their approach.
+- **Gunner** — ranged attacks; tests using Disintegrate to counter/clear incoming projectiles or using Create for cover.
+
+### Mage Enemies (Elementals)
+- Ranged, elemental-themed casters (fire/water/earth/wind-style, specifics TBD).
+- Designed to pressure the player at range, encouraging defensive use of Create (walls/cover) while closing distance to use Disintegrate effectively.
+
+---
+
+## Level Structure (POC — 5 Levels)
+
+1. **Tutorial / First Fight** — Introduce Create (cover/platform usage) against a single melee human enemy.
+2. **Gunners** — Introduce Disintegrate as a counter to ranged attacks from gun-wielding humans.
+3. **Mixed Squad** — Melee + gunner enemies together; player must combine both abilities under pressure.
+4. **First Mage Enemy** — Single elemental mage; ranged elemental attacks, terrain-based tactical fight using Create for cover/positioning.
+5. **Boss Level** — Combined mage + human squad encounter; tests the full kit built up across the POC.
+
+---
+
+## Progression
+- Player levels up and unlocks new circle-based abilities over the course of the game (specific ability list TBD — not yet finalized beyond the core Create/Disintegrate pair).
+- POC should prove at least one unlockable ability beyond the base two hands to validate the progression hook feels satisfying.
+
+---
+
+## Godot Node Structure (Suggested Starting Point)
+
+```
+Player (CharacterBody2D)
+├── AnimatedSprite2D
+├── LeftHandCreate (Node2D or Marker2D — spawn point for thrown objects)
+├── RightHandDisintegrate (Node2D + RayCast2D or Line2D for beam)
+├── CollisionShape2D
+
+Enemies/
+├── HumanMelee (CharacterBody2D)
+├── HumanGunner (CharacterBody2D)
+├── ElementalMage (CharacterBody2D)
+
+CreatedObjects/
+├── ThrownWall (RigidBody2D → becomes StaticBody2D or freezes on landing)
+├── ThrownFloor (RigidBody2D → becomes StaticBody2D or freezes on landing)
+```
+
+### Implementation Notes
+- **Disintegrate beam:** Use `RayCast2D` (or a small set of raycasts, one per active direction) from the hand position, enabled while the button is held. On hit, check if the target is in a "destructible" group or has a `take_damage()` / `disintegrate()` method, then apply the effect. Pair with a `Line2D` or stretched sprite for the visual beam, synced to raycast length.
+- **Create throw:** Use `RigidBody2D` with an impulse/velocity applied in the aimed direction at spawn. On collision with solid geometry, convert to a static/frozen state so it behaves as permanent terrain (e.g. switch to `StaticBody2D` or freeze the `RigidBody2D`).
+- **8-directional aiming:** Read input via `Input.get_vector()` or manual 8-way checks, snap to the nearest of 8 directions at the moment of trigger (Create) or continuously while held (Disintegrate).
+
+---
+
+## Open Questions / Not Yet Decided
+- Full story and overarching goal (artifact-gathering theme mentioned but not finalized).
+- Specific unlockable ability list and leveling curve.
+- Elemental mage specifics (which elements, attack patterns per type).
+- Limiter mechanic for Create (cooldown vs. resource cost vs. object cap) — needed before permanent creation can ship without breaking level balance.
+- Player stats/health/damage numbers.

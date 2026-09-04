@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/fx_burst.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fx/debris.png" id="2_tex"]
+
+[node name="FxBurst" type="Sprite2D"]
+texture = ExtResource("2_tex")
+hframes = 4
+script = ExtResource("1_script")
