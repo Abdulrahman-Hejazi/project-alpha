@@ -46,11 +46,17 @@ const DebrisScene := preload("res://scenes/fx_burst.tscn")
 @export var attack_damage := 12.0
 @export var attack_cooldown := 1.1
 @export var gravity := 900.0
+## Hide the health bar while the enemy is untouched, so a quiet patrol isn't
+## cluttered with full bars. Off by default: seeing every enemy's health is more
+## useful than a clean screen while the POC is being tuned.
+@export var hide_health_when_full := false
 
 signal killed
 
 @onready var sprite: Sprite2D = $Sprite
 @onready var floor_probe: RayCast2D = $FloorProbe
+@onready var health_bar: Node2D = $HealthBar
+@onready var bar_fill: Sprite2D = $HealthBar/BarFill
 
 var _health := 0.0
 var _dir := 1
@@ -66,6 +72,7 @@ func _ready() -> void:
 	add_to_group("enemy")
 	add_to_group("destructible")
 	_set_anim("idle")
+	_update_health_bar()
 
 
 func _physics_process(delta: float) -> void:
@@ -118,12 +125,22 @@ func _try_attack(player: Node) -> void:
 func disintegrate(amount: float) -> void:
 	_health -= amount
 	_hurt_flash = 0.12
+	_update_health_bar()
 	if _health <= 0.0:
 		var fx := DebrisScene.instantiate()
 		get_parent().add_child(fx)
 		fx.global_position = global_position + Vector2(0, -12)
 		killed.emit()
 		queue_free()
+
+
+func _update_health_bar() -> void:
+	var ratio := clampf(_health / max_health, 0.0, 1.0)
+	# Clip the fill by its region rather than scaling it: scaling a 3px-tall
+	# sprite by a fraction smears the pixels.
+	bar_fill.region_rect.size.x = roundf(16.0 * ratio)
+	bar_fill.visible = ratio > 0.0
+	health_bar.visible = not (hide_health_when_full and is_equal_approx(ratio, 1.0))
 
 
 # --------------------------------------------------------------- animation ---
@@ -149,6 +166,7 @@ func _update_anim(delta: float) -> void:
 	_anim_time += delta
 	sprite.frame = int(_anim_time * float(FPS[_anim])) % int(FRAMES[_anim])
 	sprite.flip_h = _dir < 0
+	health_bar.scale.x = 1.0  # never inherit the sprite flip
 
 	if _hurt_flash > 0.0:
 		_hurt_flash -= delta

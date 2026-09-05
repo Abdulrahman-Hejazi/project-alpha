@@ -45,7 +45,6 @@
       tutorial/gunners/mixed-squad progression; `test_level` is a sandbox.
 - [ ] Doors open unconditionally. The doc's level structure implies clearing the
       encounter first — gate the door on enemies defeated.
-- [ ] No HUD: `ui/hp_bar_*` and the ability icons are generated but not on screen,
-      and the player's `health_changed` signal has no listener.
+- [ ] No damage numbers, and no boss-scale health bar for level 5.
 - [ ] Main menu uses Godot's default vector font, which fights the pixel art.
       Wants a bitmap/pixel font.

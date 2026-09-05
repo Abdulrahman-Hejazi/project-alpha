@@ -720,9 +720,11 @@ def tileset_sheet(**kw):
 
 
 def bg_tile():
-    """16x16 tileable back wall - deliberately low contrast so sprites pop."""
+    """16x16 tileable back wall. Deliberately darker than every character colour:
+    at stone_d it matched the humans' trouser shade exactly and their legs
+    disappeared into the wall."""
     im = new(TILE, TILE)
-    rect(im, 0, 0, TILE, TILE, P["stone_d"])
+    rect(im, 0, 0, TILE, TILE, P["ink"])
     for y in range(0, TILE, 8):
         hline(im, 0, y, TILE, P["void"])
     for y in range(0, TILE, 16):
@@ -731,7 +733,7 @@ def bg_tile():
     for y in range(TILE):
         for x in range(TILE):
             if (x * 5 + y * 11) % 23 == 0:
-                px(im, x, y, P["stone_m"])
+                px(im, x, y, P["stone_d"])
     return im
 
 
@@ -772,6 +774,20 @@ def ability_icon(kind):
             line(im, pts[a][0], pts[a][1], pts[b][0], pts[b][1], P["cyan_hi"])
         line(im, 3.4, 4.5, 11.6, 11.0, P["white"])
     return outline(im)
+
+
+def enemy_hp_bar():
+    """A 18x5 frame and a 16x3 fill, sized to sit over a 24px-wide character.
+    Kept separate from the player's 64px bar: at this size a border plus three
+    rows of fill is all that stays legible."""
+    frame = new(18, 5)
+    rect(frame, 0, 0, 18, 5, P["ink"])
+    rect(frame, 1, 1, 16, 3, P["void"])
+    fill = new(16, 3)
+    hline(fill, 0, 0, 16, P["red"])
+    hline(fill, 0, 1, 16, P["red_hi"])
+    hline(fill, 0, 2, 16, P["red_sh"])
+    return frame, fill
 
 
 def palette_swatch():
@@ -829,6 +845,9 @@ def main():
     frame, fill = hp_bar()
     save(frame, "ui", "hp_bar_frame.png")
     save(fill, "ui", "hp_bar_fill.png")
+    ef, efill = enemy_hp_bar()
+    save(ef, "ui", "enemy_hp_frame.png")
+    save(efill, "ui", "enemy_hp_fill.png")
     save(ability_icon("create"), "ui", "icon_create.png")
     save(ability_icon("disintegrate"), "ui", "icon_disintegrate.png")
 

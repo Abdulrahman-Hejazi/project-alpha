@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets/sprites/player/player_idle.png" id="2_body"]
@@ -7,6 +7,11 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/fx/beam_muzzle.png" id="5_muzzle"]
 [ext_resource type="Texture2D" path="res://assets/sprites/fx/beam_impact.png" id="6_impact"]
 [ext_resource type="Texture2D" path="res://assets/sprites/fx/transmute_circle.png" id="7_circle"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="8_hud"]
+[ext_resource type="Texture2D" path="res://assets/ui/hp_bar_frame.png" id="9_hpframe"]
+[ext_resource type="Texture2D" path="res://assets/ui/hp_bar_fill.png" id="10_hpfill"]
+[ext_resource type="Texture2D" path="res://assets/ui/icon_create.png" id="11_icreate"]
+[ext_resource type="Texture2D" path="res://assets/ui/icon_disintegrate.png" id="12_idis"]
 
 [sub_resource type="RectangleShape2D" id="player_shape"]
 size = Vector2(10, 20)
@@ -41,7 +46,7 @@ end_cap_mode = 0
 
 [node name="BeamCast" type="ShapeCast2D" parent="."]
 shape = SubResource("beam_shape")
-collision_mask = 13
+collision_mask = 45
 max_results = 8
 collide_with_areas = false
 
@@ -64,3 +69,47 @@ shape = SubResource("player_shape")
 position = Vector2(0, -32)
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("8_hud")
+
+[node name="Root" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="HpFrame" type="TextureRect" parent="HUD/Root"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 6.0
+offset_right = 70.0
+offset_bottom = 16.0
+texture = ExtResource("9_hpframe")
+
+[node name="HpFill" type="TextureProgressBar" parent="HUD/Root"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 68.0
+offset_bottom = 14.0
+max_value = 100.0
+value = 100.0
+texture_progress = ExtResource("10_hpfill")
+
+[node name="IconCreate" type="TextureRect" parent="HUD/Root"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 19.0
+offset_right = 22.0
+offset_bottom = 35.0
+texture = ExtResource("11_icreate")
+
+[node name="IconDisintegrate" type="TextureRect" parent="HUD/Root"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 19.0
+offset_right = 40.0
+offset_bottom = 35.0
+texture = ExtResource("12_idis")

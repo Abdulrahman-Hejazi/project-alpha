@@ -38,12 +38,12 @@ behavior = 0
 sprite_set = "human_gunner"
 
 [node name="AggressiveMelee" parent="." instance=ExtResource("6_enemy")]
-position = Vector2(480, 160)
+position = Vector2(240, 160)
 behavior = 1
 sprite_set = "human_melee"
 
 [node name="AggressiveMage" parent="." instance=ExtResource("6_enemy")]
-position = Vector2(560, 160)
+position = Vector2(400, 160)
 behavior = 1
 sprite_set = "mage_fire"
 detect_range = 170.0

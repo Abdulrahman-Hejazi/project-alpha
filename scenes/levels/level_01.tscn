@@ -10,7 +10,7 @@
 [node name="Level01" type="Node2D"]
 script = ExtResource("1_script")
 solid_rects = Array[Rect2i]([Rect2i(0, 8, 22, 6), Rect2i(28, 8, 32, 6), Rect2i(0, 0, 2, 14), Rect2i(58, 0, 2, 14), Rect2i(10, 4, 5, 1), Rect2i(34, 5, 6, 1), Rect2i(46, 2, 4, 1)])
-target_cells = Array[Vector2i]([Vector2i(18, 6), Vector2i(19, 6), Vector2i(30, 6)])
+target_cells = Array[Vector2i]([Vector2i(30, 6), Vector2i(31, 6), Vector2i(32, 6)])
 
 [node name="Background" type="CanvasLayer" parent="."]
 layer = -10
@@ -32,12 +32,12 @@ position = Vector2(96, 120)
 [node name="Door" parent="." instance=ExtResource("5_door")]
 position = Vector2(872, 128)
 
-[node name="PassivePatrol" parent="." instance=ExtResource("6_enemy")]
-position = Vector2(560, 80)
-behavior = 0
+[node name="AggressiveGunner" parent="." instance=ExtResource("6_enemy")]
+position = Vector2(256, 128)
+behavior = 1
 sprite_set = "human_gunner"
 
 [node name="AggressiveMelee" parent="." instance=ExtResource("6_enemy")]
-position = Vector2(700, 128)
+position = Vector2(320, 128)
 behavior = 1
 sprite_set = "human_melee"

@@ -10,7 +10,8 @@ const DebrisScene := preload("res://scenes/fx_burst.tscn")
 
 ## Whoever threw this. Ignored while in flight, otherwise the block registers a
 ## contact with its own thrower on frame one and freezes at their feet instead of
-## arcing away - which reads as "placed" rather than "thrown".
+## arcing away - which reads as "placed" rather than "thrown". Other characters are
+## handled by the in-flight collision layer instead (see created_block.tscn).
 var thrower: Node2D = null
 
 var landed := false
@@ -64,6 +65,9 @@ func _land() -> void:
 	# Snap to the 16px grid so landed blocks line up with level geometry instead of
 	# settling at whatever sub-pixel angle they hit at.
 	rotation = 0.0
+	# Join the landed-block layer: characters collide with terrain, not with
+	# blocks still in the air.
+	collision_layer = 8
 	if thrower:
 		remove_collision_exception_with(thrower)
 	# origin is the block centre, so snap the centre onto tile centres

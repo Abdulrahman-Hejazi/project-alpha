@@ -159,6 +159,11 @@ func _update_aim() -> void:
 		arm.visible = false
 
 
+## 1.0 right after a throw, falling to 0.0 when Create is ready again. For the HUD.
+func create_cooldown_ratio() -> float:
+	return 0.0 if create_cooldown <= 0.0 else _create_cd / create_cooldown
+
+
 func hand_position() -> Vector2:
 	return arm.position + aim_dir * HAND_REACH
 
