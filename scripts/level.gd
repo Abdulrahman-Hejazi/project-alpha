@@ -36,9 +36,14 @@ func _ready() -> void:
 	var lowest := 0
 	for r in solid_rects:
 		lowest = maxi(lowest, r.end.y)
+	# One kill plane for everything that can fall out of the level, not just the
+	# player - an enemy without it falls forever and never despawns.
+	var kill_y := float(lowest * 16) + fall_margin
 	var player := get_node_or_null("Player")
 	if player:
-		player.fall_kill_y = float(lowest * 16) + fall_margin
+		player.fall_kill_y = kill_y
+	for e in get_tree().get_nodes_in_group("enemy"):
+		e.fall_kill_y = kill_y
 
 	for cell in target_cells:
 		var b := TargetBlock.instantiate()

@@ -46,7 +46,7 @@ const CreatedBlockScene := preload("res://scenes/created_block.tscn")
 ## Brief mercy window after taking a hit, so a chasing enemy can't drain you in
 ## a single overlap.
 @export var hurt_invuln := 0.6
-## Falling past this Y respawns the player. The level sets it from its own bounds.
+## Falling past this Y kills the player. The level sets it from its own bounds.
 @export var fall_kill_y := 400.0
 
 @export_group("Disintegrate (right hand)")
@@ -69,7 +69,7 @@ var _create_cd := 0.0
 var _cast_hold := 0.0
 var _circle_time := -1.0
 var _blocks: Array[Node2D] = []
-var _spawn_point := Vector2.ZERO
+var _dead := false
 var health := 0.0
 var _invuln := 0.0
 var _hurt_hold := 0.0
@@ -81,7 +81,6 @@ signal health_changed(current: float, maximum: float)
 
 func _ready() -> void:
 	add_to_group("player")
-	_spawn_point = global_position
 	health = max_health
 	health_changed.emit(health, max_health)
 	_set_anim("idle")
@@ -99,7 +98,7 @@ func _physics_process(delta: float) -> void:
 
 	_move(delta)
 	if global_position.y > fall_kill_y:
-		die()
+		die("fall")
 		return
 	_update_aim()
 
@@ -234,30 +233,31 @@ func _do_disintegrate(delta: float) -> void:
 # ------------------------------------------------------------------ death ---
 
 func take_damage(amount: float) -> void:
-	if _invuln > 0.0:
+	if _invuln > 0.0 or _dead:
 		return
 	_invuln = hurt_invuln
 	_hurt_hold = 0.25
 	health -= amount
 	health_changed.emit(health, max_health)
 	if health <= 0.0:
-		die()
+		die("damage")
 
 
-func die() -> void:
+## Ends the run. There is no free respawn: dying hands off to the death screen,
+## which returns to the menu.
+func die(cause := "fall") -> void:
+	if _dead:
+		return
+	_dead = true
 	died.emit()
-	respawn()
-
-
-func respawn() -> void:
+	# Stop simulating immediately so a body already inside a hazard cannot die
+	# twice before the scene swaps.
+	set_physics_process(false)
 	velocity = Vector2.ZERO
-	global_position = _spawn_point
-	health = max_health
-	health_changed.emit(health, max_health)
-	_invuln = hurt_invuln
-	_cast_hold = 0.0
-	_create_cd = 0.0
-	# Created terrain is permanent by design, so it deliberately survives a death.
+	beam.visible = false
+	muzzle.visible = false
+	impact.visible = false
+	GameFlow.player_died(cause)
 
 
 # -------------------------------------------------------------- animation ---

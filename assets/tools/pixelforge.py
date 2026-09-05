@@ -333,7 +333,7 @@ CAST = {
                  "stone_m", "stone_d", "ink", "brown"),
         front_glove="brown", back_glove="brown",
     ),
-    "human_gunner": dict(
+    "human_ranged": dict(
         head=HEAD_HELM,
         sl=slots("skin", "olive", "olive_sh", "stone_h", "stone_d",
                  "stone_m", "stone_d", "ink", "stone_d"),
@@ -859,10 +859,10 @@ def main():
          "sprites", "player", "player_arm_disintegrate.png")
 
     print("enemies")
-    for name in ("human_melee", "human_gunner"):
+    for name in ("human_melee", "human_ranged"):
         character_sheets(name, CAST[name], "sprites/enemies")
     save(aim_arm("olive", "olive_sh", "stone_d", "stone_h"),
-         "sprites", "enemies", "human_gunner_arm_aim.png")
+         "sprites", "enemies", "human_ranged_arm_aim.png")
 
     mage = character_sheets("mage_fire", CAST["mage_fire"], "sprites/enemies")
     mage_arm = aim_arm("pur", "pur_sh", "red", "red_hi")
@@ -912,11 +912,11 @@ PREVIEW_ROWS = [
     ("player aim arms  create // disintegrate",
      ["sprites/player/player_arm_create.png",
       "sprites/player/player_arm_disintegrate.png"]),
-    ("humans  melee idle/run  ::  gunner idle/run",
+    ("humans  melee idle/run  ::  ranged idle/run",
      ["sprites/enemies/human_melee_idle.png",
       "sprites/enemies/human_melee_run.png",
-      "sprites/enemies/human_gunner_idle.png",
-      "sprites/enemies/human_gunner_run.png"]),
+      "sprites/enemies/human_ranged_idle.png",
+      "sprites/enemies/human_ranged_run.png"]),
     ("elemental mages  fire / water / earth / wind",
      ["sprites/enemies/mage_fire_cast.png",
       "sprites/enemies/mage_water_cast.png",

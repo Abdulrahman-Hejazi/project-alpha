@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dx168ua2re24k"
-path="res://.godot/imported/human_gunner_idle.png-6479a40be7c9602ec7dc9a7ecedc98ee.ctex"
+uid="uid://c17bp38m24cxt"
+path="res://.godot/imported/human_ranged_hurt.png-5149259f1041a045be51bcd1194dd641.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/enemies/human_gunner_idle.png"
-dest_files=["res://.godot/imported/human_gunner_idle.png-6479a40be7c9602ec7dc9a7ecedc98ee.ctex"]
+source_file="res://assets/sprites/enemies/human_ranged_hurt.png"
+dest_files=["res://.godot/imported/human_ranged_hurt.png-5149259f1041a045be51bcd1194dd641.ctex"]
 
 [params]
 

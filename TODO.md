@@ -37,14 +37,24 @@
       placeholder, not the decision.
 - [ ] Player stats: health, damage numbers, beam DPS balance
       (`beam_dps = 70.0` is a guess).
-- [ ] Enemy AI is a placeholder: patrol + walk-at-you melee. The doc's gunner
-      (ranged, forces cover) and elemental mage (ranged, elemental patterns) both
-      still use contact damage — projectile art exists (`orb_*`, `bullet`) but
-      nothing fires it.
+- [ ] Enemy AI is still simple. Ranged enemies shoot and hold distance, but they
+      fire through their own allies, ignore line of sight (they will happily shoot
+      a wall they are standing behind), and never take cover themselves.
+- [ ] Elemental mages all use one attack: a single orb. The doc calls for
+      per-element attack patterns.
 - [ ] Levels 3-5. `level_01` and `level_02` are layout tests, not the doc's
       tutorial/gunners/mixed-squad progression; `test_level` is a sandbox.
 - [ ] Doors open unconditionally. The doc's level structure implies clearing the
       encounter first — gate the door on enemies defeated.
 - [ ] No damage numbers, and no boss-scale health bar for level 5.
+- [ ] Death sends you back to the menu, not to the start of the level. No retry
+      button and no checkpoints — consider whether a run should restart the level
+      directly once levels get longer.
+- [ ] Nothing stops a block tower leaving the playfield (QA-4): no ceiling and no
+      camera limit, so a patient player can stack their way out of a level. The
+      object cap slows this down but blocks are permanent, so the tower can be
+      rebuilt indefinitely. Wants a camera/world bound or a height limit.
+- [ ] Created blocks thrown into a pit fall forever, same leak enemies had before
+      the kill plane. Blocks are not covered by it yet.
 - [ ] Main menu uses Godot's default vector font, which fights the pixel art.
       Wants a bitmap/pixel font.

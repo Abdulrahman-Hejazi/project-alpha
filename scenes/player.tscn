@@ -46,9 +46,9 @@ end_cap_mode = 0
 
 [node name="BeamCast" type="ShapeCast2D" parent="."]
 shape = SubResource("beam_shape")
-collision_mask = 45
+collision_mask = 109
 max_results = 8
-collide_with_areas = false
+collide_with_areas = true
 
 [node name="BeamMuzzle" type="Sprite2D" parent="."]
 texture = ExtResource("5_muzzle")

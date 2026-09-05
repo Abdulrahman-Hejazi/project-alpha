@@ -32,12 +32,13 @@ position = Vector2(96, 120)
 [node name="Door" parent="." instance=ExtResource("5_door")]
 position = Vector2(872, 128)
 
-[node name="AggressiveGunner" parent="." instance=ExtResource("6_enemy")]
+[node name="HumanRanged" parent="." instance=ExtResource("6_enemy")]
 position = Vector2(256, 128)
 behavior = 1
-sprite_set = "human_gunner"
+sprite_set = "human_ranged"
+attack_style = 1
 
-[node name="AggressiveMelee" parent="." instance=ExtResource("6_enemy")]
+[node name="HumanMelee" parent="." instance=ExtResource("6_enemy")]
 position = Vector2(320, 128)
 behavior = 1
 sprite_set = "human_melee"

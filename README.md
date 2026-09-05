@@ -17,8 +17,8 @@ menu. **Start** runs the level sequence; **Sandbox** drops you straight into
 | Left mouse (or J) | **Create** — throws a block that freezes into permanent terrain on impact |
 | Right mouse (or K) | **Disintegrate** — continuous beam while held; destroys blocks and anything with `disintegrate()` |
 
-Falling below the level respawns you at the start. Created terrain is permanent and
-deliberately survives death.
+Dying ends the run: falling out of the level or dropping to zero health shows the
+death screen, which returns you to the menu. There is no mid-level respawn.
 
 ## HUD
 
@@ -33,10 +33,21 @@ hidden until it takes a hit.
 
 ## Level flow
 
-`GameFlow` (autoload, `scripts/game_flow.gd`) owns the level order. Levels live in
-`scenes/levels/`; walking into a `Door` calls `GameFlow.next_level()`, and running
-off the end of the list returns to the menu. To add a level: duplicate a level
-scene, change the exported `solid_rects`, and add its path to `GameFlow.LEVELS`.
+`GameFlow` (autoload, `scripts/game_flow.gd`) owns the level order, progress, and
+death. Levels live in `scenes/levels/`; walking into a `Door` calls
+`GameFlow.next_level()`, and running off the end of the list returns to the menu.
+To add a level: duplicate a level scene, change the exported `solid_rects`, and add
+its path to `GameFlow.LEVELS` — the menu grows a button for it automatically.
+
+**Progress.** Reaching a level unlocks it. `unlocked` is the highest index reached,
+saved to `user://progress.cfg` so it survives a restart. `Start` becomes
+`Continue — Level N` once there is progress, and `GameFlow.reset_progress()` clears
+it (delete `user://progress.cfg` to lock everything again by hand).
+
+**Level select** is its own screen, `scenes/level_select.tscn`, reached from the
+menu's *Select Level* button. It builds one entry per `GameFlow.LEVELS` item;
+locked ones read `Level N — locked` and are disabled. Back or Esc returns to the
+menu.
 
 Levels are data, not code — every level uses the same `scripts/level.gd` and
 differs only in exported values:
@@ -49,14 +60,35 @@ differs only in exported values:
 
 ## Enemies
 
-One scene, `scenes/enemy.tscn`, with two behaviours:
+One scene, `scenes/enemy.tscn`, configured by exports.
 
-- **Passive** — patrols its ledge, turns at walls and drop-offs, ignores you.
-- **Aggressive** — patrols until you're within `detect_range`, then closes and
-  attacks on a cooldown.
+`behavior` — **Passive** patrols its ledge, turning at walls and drop-offs, and
+ignores you. **Aggressive** patrols until you're within `detect_range`, then
+engages.
 
-`sprite_set` picks the art (`human_melee`, `human_gunner`, `mage_fire`). Both
-behaviours are blocked by created walls and destroyed by the beam.
+`attack_style` — **Melee** closes to `attack_range` and deals contact damage.
+**Ranged** holds `preferred_range`, advancing when further and backing off inside
+60% of it, and fires projectiles on `attack_cooldown`.
+
+`sprite_set` picks the art (`human_melee`, `human_ranged`, `mage_fire`);
+`shot` picks the projectile (`bullet`, `orb_fire`, `orb_water`, `orb_earth`,
+`orb_wind`).
+
+Enemies are blocked by created walls and destroyed by the beam. They refuse to
+walk off a ledge whether patrolling *or* chasing, and the level's kill plane
+despawns any that leave the playfield anyway.
+
+## Projectiles
+
+`scenes/projectile.tscn` is an `Area2D` that dies on any solid contact. That
+fragility is the point — it's what makes the design doc's two counters work:
+
+- **Create a wall** in the line of fire and it eats the shot.
+- **Disintegrate** it out of the air; shots are in the `destructible` group, and
+  the beam's cast includes their layer with `collide_with_areas` on.
+
+Facing snaps to right angles only. A free rotation resamples an 8px sprite into
+mush; diagonal shots keep their travel direction, just not a tilted sprite.
 
 ## Layout
 
@@ -77,6 +109,7 @@ scripts/        one script per scene, plus the GameFlow autoload
 | 4 | 8 | landed blocks (permanent terrain) |
 | 5 | 16 | doors |
 | 6 | 32 | blocks still in flight |
+| 7 | 64 | enemy projectiles |
 
 Blocks get their own in-flight layer so a thrown block arcs *past* characters and
 only counts as landed when it hits terrain. Without that split, a block falling on

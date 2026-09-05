@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0ei2aj1ex3vh"
-path="res://.godot/imported/human_gunner_run.png-f0e30b006797b7ad374b28e130f6e542.ctex"
+uid="uid://dqlvp3lx51qio"
+path="res://.godot/imported/human_ranged_arm_aim.png-b594cfaad1d6babd85ddec3e725a327e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/enemies/human_gunner_run.png"
-dest_files=["res://.godot/imported/human_gunner_run.png-f0e30b006797b7ad374b28e130f6e542.ctex"]
+source_file="res://assets/sprites/enemies/human_ranged_arm_aim.png"
+dest_files=["res://.godot/imported/human_ranged_arm_aim.png-b594cfaad1d6babd85ddec3e725a327e.ctex"]
 
 [params]
 

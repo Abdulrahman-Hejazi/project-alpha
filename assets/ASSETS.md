@@ -42,7 +42,7 @@ All sheets are horizontal strips of 24×24 frames.
 
 - `sprites/player/player_*.png`
 - `sprites/enemies/human_melee_*.png` — melee human (doc §Enemy Types)
-- `sprites/enemies/human_gunner_*.png` — gunner
+- `sprites/enemies/human_ranged_*.png` — ranged human (gunner)
 - `sprites/enemies/mage_{fire,water,earth,wind}_*.png` — elemental mages, palette
   swaps of one rig so a new element costs one dict entry
 
@@ -55,7 +55,7 @@ direction independent, which is what you want when aim is read continuously
 
 - `sprites/player/player_arm_create.png` — gold palm
 - `sprites/player/player_arm_disintegrate.png` — cyan palm
-- `sprites/enemies/human_gunner_arm_aim.png`, `sprites/enemies/mage_*_arm_cast.png`
+- `sprites/enemies/human_ranged_arm_aim.png`, `sprites/enemies/mage_*_arm_cast.png`
 
 8 frames of 16×16, in order: **E, NE, N, NW, W, SW, S, SE** — index directly with
 your snapped 8-way direction. Pivot is the cell centre `(8, 8)`; place that at the

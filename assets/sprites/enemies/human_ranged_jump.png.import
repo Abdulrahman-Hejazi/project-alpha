@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bmsjvjosok3u3"
-path="res://.godot/imported/human_gunner_cast.png-1e36788f83efdc50273021c4a22ca968.ctex"
+uid="uid://c2etv3clb4bwf"
+path="res://.godot/imported/human_ranged_jump.png-e68add9414cc8a3ecf501950ea6daefa.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/enemies/human_gunner_cast.png"
-dest_files=["res://.godot/imported/human_gunner_cast.png-1e36788f83efdc50273021c4a22ca968.ctex"]
+source_file="res://assets/sprites/enemies/human_ranged_jump.png"
+dest_files=["res://.godot/imported/human_ranged_jump.png-e68add9414cc8a3ecf501950ea6daefa.ctex"]
 
 [params]
 
