@@ -8,6 +8,11 @@ const DebrisScene := preload("res://scenes/fx_burst.tscn")
 
 @export var max_health := 40.0
 
+## Falling past this Y frees the block. A block thrown into a pit used to fall
+## forever - the same leak enemies had before the kill plane, which simply did
+## not cover blocks. Overwritten from the level's own bounds in _ready().
+var fall_kill_y := 4000.0
+
 ## Whoever threw this. Ignored while in flight, otherwise the block registers a
 ## contact with its own thrower on frame one and freezes at their feet instead of
 ## arcing away - which reads as "placed" rather than "thrown". Other characters are
@@ -32,6 +37,11 @@ func _ready() -> void:
 	sprite.hframes = 5
 	sprite.frame = 0
 	add_to_group("destructible")
+	# Blocks are spawned at runtime by the player, so they can't be handed their
+	# bounds the way the level's own nodes are - they ask the level instead.
+	var level := get_tree().get_first_node_in_group("level")
+	if level:
+		fall_kill_y = level.kill_y
 
 
 func _process(delta: float) -> void:
@@ -90,3 +100,6 @@ func disintegrate(amount: float) -> void:
 func _physics_process(_d: float) -> void:
 	if sprite.modulate != Color.WHITE:
 		sprite.modulate = sprite.modulate.lerp(Color.WHITE, 0.25)
+	# Not `landed`: a frozen block never moves, so only a falling one can leave.
+	if not landed and global_position.y > fall_kill_y:
+		queue_free()

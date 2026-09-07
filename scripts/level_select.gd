@@ -16,15 +16,16 @@ func _build() -> void:
 	for child in list.get_children():
 		child.queue_free()
 	for i in GameFlow.LEVELS.size():
+		# No font override: the project theme's bitmap face is already the right
+		# size, and anything not a multiple of 8 snaps and looks wrong.
 		var b := Button.new()
-		b.add_theme_font_size_override("font_size", 11)
 		var is_unlocked: bool = i <= GameFlow.unlocked
 		b.disabled = not is_unlocked
 		if is_unlocked:
 			b.text = GameFlow.level_name(i)
 			b.pressed.connect(func(): GameFlow.start_level(i))
 		else:
-			b.text = "%s — locked" % GameFlow.level_name(i)
+			b.text = "%s - locked" % GameFlow.level_name(i)
 			b.add_theme_color_override("font_disabled_color", LOCKED_TINT)
 			b.tooltip_text = "Reach it by finishing the level before it"
 		list.add_child(b)

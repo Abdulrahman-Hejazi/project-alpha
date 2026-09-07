@@ -18,18 +18,51 @@ menu. **Start** runs the level sequence; **Sandbox** drops you straight into
 | Right mouse (or K) | **Disintegrate** — continuous beam while held; destroys blocks and anything with `disintegrate()` |
 
 Dying ends the run: falling out of the level or dropping to zero health shows the
-death screen, which returns you to the menu. There is no mid-level respawn.
+death screen, which offers **Retry level** or **Back to menu**. There is no
+mid-level respawn and no checkpoint — the level is the unit you replay.
+
+## Create's limiter: transmute energy
+
+Created blocks are **permanent and uncapped**. What is limited is how fast you can
+make them: Create spends from a regenerating pool.
+
+| Export (on `Player`) | Default | Meaning |
+|---|---|---|
+| `max_energy` | 100 | pool size |
+| `create_cost` | 25 | per block — so a full pool is a burst of four |
+| `energy_regen` | 22/s | refill rate — roughly one block every 1.1s sustained |
+| `max_created_blocks` | 24 | **not** a design limit: a perf ceiling well above what the pool allows. Oldest block disintegrates if it is ever hit |
+
+This is the design doc's open "cooldown vs. resource cost vs. object cap" question,
+settled on the resource. The cap variant made blocks feel disposable, which fights
+the doc's "permanent terrain"; a pure cooldown left tower-stacking unbounded.
 
 ## HUD
 
 `scripts/hud.gd` lives inside `player.tscn` as a `CanvasLayer`, so every level gets
-it with no per-scene wiring. It shows health (driven by the player's
-`health_changed` signal) and the two ability icons — Create dims while on cooldown,
-Disintegrate lights while the beam is firing.
+it with no per-scene wiring. Health on top, transmute energy under it, then the two
+ability icons — Create is lit when a block is affordable, dim while recharging, and
+flashes red for a beat when a click was refused for want of energy. Disintegrate
+lights while the beam is firing.
 
 Enemies carry their own 18x5 bar above the head, driven by `_update_health_bar()`
 in `scripts/enemy.gd`. Set `hide_health_when_full` on an enemy to keep its bar
-hidden until it takes a hit.
+hidden until it takes a hit. An enemy with `is_boss` skips that bar and drives the
+named boss gauge across the top of the HUD instead.
+
+**Damage numbers.** Every hit pops a `scenes/damage_number.tscn` at the point of
+impact — cyan for the beam, red for damage taken. Beam damage arrives every physics
+frame, so an enemy batches it over ~0.2s and shows one number rather than a stream.
+
+## World bounds
+
+`scripts/level.gd` builds an invisible `Bounds` static body per level — a ceiling
+plus a wall on each side — and clamps the player's `Camera2D` to the level extents.
+
+The ceiling is what stops the staircase exploit (QA-4): blocks are permanent, so a
+patient player could always rebuild a tower and stack their way out of the level.
+Energy only slows that down; the ceiling ends it. `ceiling_headroom` (in tiles) sets
+how much room is left above the highest tile.
 
 ## Level flow
 
@@ -39,15 +72,33 @@ death. Levels live in `scenes/levels/`; walking into a `Door` calls
 To add a level: duplicate a level scene, change the exported `solid_rects`, and add
 its path to `GameFlow.LEVELS` — the menu grows a button for it automatically.
 
+**The exit is gated on clearing the room.** A `Door` starts sealed and shows how
+many enemies are left; the level unlocks it when the last one dies. Levels that are
+pure traversal set `door_needs_clear = false` (the sandbox does).
+
 **Progress.** Reaching a level unlocks it. `unlocked` is the highest index reached,
 saved to `user://progress.cfg` so it survives a restart. `Start` becomes
-`Continue — Level N` once there is progress, and `GameFlow.reset_progress()` clears
+`Continue - Level N` once there is progress, and `GameFlow.reset_progress()` clears
 it (delete `user://progress.cfg` to lock everything again by hand).
 
 **Level select** is its own screen, `scenes/level_select.tscn`, reached from the
 menu's *Select Level* button. It builds one entry per `GameFlow.LEVELS` item;
-locked ones read `Level N — locked` and are disabled. Back or Esc returns to the
-menu.
+locked ones read `Level N - <name> - locked` and are disabled. Back or Esc returns
+to the menu.
+
+### The five levels
+
+Built to the doc's level structure. Layouts are chosen against the player's actual
+movement numbers — a jump clears ~39px of height and ~65px of gap — so a 3-tile pit
+is crossable and a shelf more than two tiles up is not.
+
+| # | Name | Teaches |
+|---|---|---|
+| 1 | Tutorial | Create as a platform. The exit shelf is out of jump range and reachable off two stacked blocks (asserted in `devtools/test_gameplay.gd`) |
+| 2 | Gunners | Disintegrate as the answer to incoming fire, plus one shooter on an unreachable shelf |
+| 3 | Mixed Squad | both hands at once — melee closing while gunners hold the high ground |
+| 4 | First Mage | a fire mage's three-round bursts down a corridor of pillars |
+| 5 | Boss | the combined encounter: an earth mage (`is_boss`) whose lobbed shot arcs *over* cover, plus a wind mage, a water mage, and two humans |
 
 Levels are data, not code — every level uses the same `scripts/level.gd` and
 differs only in exported values:
@@ -57,6 +108,8 @@ differs only in exported values:
 | `solid_rects` | solid tile rectangles, in tile coords |
 | `target_cells` | loose blocks to shoot |
 | `fall_margin` | drop below the lowest tile before a fall kills you |
+| `door_needs_clear` | gate the exit on defeating every enemy (default on) |
+| `ceiling_headroom` | tiles of room above the highest tile before the ceiling |
 
 ## Enemies
 
@@ -70,9 +123,33 @@ engages.
 **Ranged** holds `preferred_range`, advancing when further and backing off inside
 60% of it, and fires projectiles on `attack_cooldown`.
 
-`sprite_set` picks the art (`human_melee`, `human_ranged`, `mage_fire`);
-`shot` picks the projectile (`bullet`, `orb_fire`, `orb_water`, `orb_earth`,
-`orb_wind`).
+`sprite_set` picks the art (`human_melee`, `human_ranged`, and `mage_fire` /
+`mage_water` / `mage_earth` / `mage_wind`); `shot` picks the projectile, which also
+picks the **firing pattern** from `Enemy.PATTERNS`:
+
+| Shot | Pattern |
+|---|---|
+| `bullet` | one flat, fast round |
+| `orb_fire` | three-round burst down one line — punishes standing still |
+| `orb_water` | a three-shot fan released at once — punishes hiding behind one narrow block |
+| `orb_earth` | one heavy boulder, lobbed. Carries gravity, and the muzzle angle is solved ballistically, so it arcs *over* cover |
+| `orb_wind` | paired fast darts, slightly split — hard to shoot out of the air |
+
+The four elemental mages used to be palette swaps firing the identical orb; the
+element now changes what the fight feels like, not just its hue.
+
+**Sight and line of fire are separate checks.** `_can_see()` needs range plus an
+unobstructed line through solid geometry — allies don't hide you, and ducking behind
+a created wall breaks it, though an enemy stays alert for `ALERT_MEMORY` seconds
+after losing you. `_has_line_of_fire()` additionally counts *other enemies* as
+obstructions, so a gunner no longer puts a round into a squadmate's back or fires
+through the wall it is standing behind; with no clear angle it closes the distance
+instead of shooting.
+
+**Cover.** With `takes_cover` on, a ranged enemy hurt below `cover_health_ratio`
+steps out of the firing line while its attack recharges, then re-emerges. This is
+opportunistic — it backs away and takes whatever the terrain gives it. It does not
+path to a chosen piece of cover; that's a bigger job than the POC needs.
 
 Enemies are blocked by created walls and destroyed by the beam. They refuse to
 walk off a ledge whether patrolling *or* chasing, and the level's kill plane
@@ -94,10 +171,39 @@ mush; diagonal shots keep their travel direction, just not a tilted sprite.
 
 ```
 assets/         generated pixel art + the generator (assets/tools/pixelforge.py)
-scenes/         player, enemy, door, created_block, fx_burst, main_menu, test_level
-scenes/levels/  level_01, level_02
+assets/ui/      HUD art, the generated bitmap font, and theme.tres
+scenes/         player, enemy, door, created_block, damage_number, fx_burst, menus
+scenes/levels/  level_01 .. level_05
 scripts/        one script per scene, plus the GameFlow autoload
+devtools/       headless checks — never loaded by the game itself
 ```
+
+## UI font
+
+The menus used Godot's default vector font, which was resampled against the pixel
+art at 480x270. `assets/tools/pixelforge.py` now also emits a 5x7 bitmap face as a
+BMFont pair (`assets/ui/pixel_font.fnt` + `.png`), wired up as the project theme in
+`assets/ui/theme.tres`.
+
+It imports with **integer-only scaling**, so keep every `font_size` a multiple of
+its native 8 (8 / 16 / 24) or it snaps down and renders half-sized. It covers
+printable ASCII only — an em dash in on-screen text renders as nothing.
+
+## Checks
+
+`devtools/` exists so the project can be verified without opening the editor.
+Nothing in the game loads it; exclude the folder from export presets when there is
+a build to ship.
+
+```
+godot --headless --path . devtools/check_project.tscn   # every script parses, every scene instantiates
+godot --headless --path . devtools/test_gameplay.tscn   # the rules that are easy to break
+godot --path . devtools/shot.tscn -- res://scenes/main_menu.tscn out.png 30
+```
+
+`test_gameplay.tscn` covers the exit gate, the world fence and camera box, the kill
+plane, the boss bar binding, the energy limiter, line-of-fire blocking, and level
+1's two-block jump. Both exit non-zero on failure.
 
 ## Physics layers
 

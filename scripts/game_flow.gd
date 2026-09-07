@@ -2,8 +2,8 @@ extends Node
 ## Autoload. Owns which level is current, which levels the player has unlocked,
 ## and what happens when they die.
 ##
-## The POC is 5 levels (see game_design_doc.md); only the first two exist so far,
-## so `LEVELS` is deliberately short and finishing the last one returns to the menu.
+## The POC is the 5 levels of game_design_doc.md's level structure. Finishing the
+## last one returns to the menu - there is no ending screen yet.
 
 const MENU := "res://scenes/main_menu.tscn"
 const SANDBOX := "res://scenes/test_level.tscn"
@@ -14,6 +14,19 @@ const SAVE_PATH := "user://progress.cfg"
 const LEVELS: Array[String] = [
 	"res://scenes/levels/level_01.tscn",
 	"res://scenes/levels/level_02.tscn",
+	"res://scenes/levels/level_03.tscn",
+	"res://scenes/levels/level_04.tscn",
+	"res://scenes/levels/level_05.tscn",
+]
+
+## Titles from the doc's level structure, so the menu and the death screen name
+## the fight rather than just numbering it.
+const LEVEL_TITLES: Array[String] = [
+	"Tutorial",
+	"Gunners",
+	"Mixed Squad",
+	"First Mage",
+	"Boss",
 ]
 
 signal level_changed(index: int)
@@ -74,7 +87,9 @@ func open_sandbox() -> void:
 	_go(SANDBOX)
 
 
-## Called by the player on death. A run ends here - no free respawn.
+## Called by the player on death. The run ends here, but the level does not: the
+## death screen offers a retry, so dying costs you the level rather than the
+## session. There are no checkpoints - a level is the unit you replay.
 func player_died(cause := "fall") -> void:
 	died_on = maxi(current, 0)
 	died_cause = cause
@@ -82,8 +97,15 @@ func player_died(cause := "fall") -> void:
 	_go(DEATH)
 
 
+## Replay the level that just killed the player.
+func retry_level() -> void:
+	start_level(died_on)
+
+
 func level_name(index: int) -> String:
-	return "Level %d" % (index + 1)
+	if index < 0 or index >= LEVEL_TITLES.size():
+		return "Level %d" % (index + 1)
+	return "Level %d - %s" % [index + 1, LEVEL_TITLES[index]]
 
 
 func _go(path: String) -> void:

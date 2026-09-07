@@ -9,9 +9,14 @@
 
       Priority order (worst-served by procedural generation first):
       1. Player body sheets — idle / run / jump / hurt / cast
-      2. Boss (level 5), once the encounter is designed
+      2. Boss (level 5) — the encounter is now designed: an earth mage who lobs
+         boulders over cover. The rig is still a recoloured elemental mage and
+         reads no differently from the ordinary ones, which is the main thing
+         wrong with level 5 on screen
       3. Elemental mage — currently four palette swaps of one rig; each element
-         should read differently in silhouette, not just in hue
+         should read differently in silhouette, not just in hue. They now behave
+         differently (see `Enemy.PATTERNS`), so the art is the last thing making
+         them interchangeable
       4. Human melee + gunner
       5. Everything else (tiles, blocks, beam, FX, UI) — these hold up longest,
          since they're rule-governed rather than expressive
@@ -28,33 +33,71 @@
       Note: move any hand-edited file out of the generated tree first — re-running
       `pixelforge.py` overwrites `assets/**.png`.
 
+- [ ] **The UI font is generated too.** `pixelforge.py` emits a 5×7 bitmap face
+      (`assets/ui/pixel_font.fnt` + `.png`), which is a real pixel font rather
+      than a resampled vector one, but it is still a programmer's font: printable
+      ASCII only, one weight, no kerning pairs. Worth replacing alongside the
+      sprites. Sizes must stay multiples of 8 — the import is integer-scale only.
+
+## Balance
+
+- [ ] **The stat pass is a first pass, not a balanced one.** Numbers now exist and
+      are internally consistent (player 100 HP, beam 70 DPS over 190px; a gunner
+      dies in ~0.6s of sustained beam, a mage ~1.0s, the boss ~4s). Per-enemy
+      numbers live on the level scenes, firing patterns in `Enemy.PATTERNS`, and
+      the player's in `scripts/player.gd` exports — there is no single balance
+      table, which is itself worth fixing if this survives a playtest. None of it
+      has been through one. The specific things most likely wrong:
+      - `beam_dps = 70.0` was a guess and is still the number everything else was
+        fitted around, so it is load-bearing for the whole cast.
+      - Transmute energy (100 pool / 25 per block / 22 per second) gives a burst
+        of four and then roughly one block per 1.1s. Whether that is generous or
+        stingy is exactly what playtesting should answer.
+      - Level 5 puts five enemies in one room. It has never been beaten by a human.
+
 ## Design decisions still open (from `game_design_doc.md`)
 
-- [ ] **Pick the Create limiter.** `scripts/player.gd` currently ships the *object
-      cap* variant (`max_created_blocks = 12`, oldest disintegrates when exceeded)
-      plus a short cooldown, purely so playtesting has something to push against.
-      The doc leaves cooldown vs. resource cost vs. cap undecided — this is a
-      placeholder, not the decision.
-- [ ] Player stats: health, damage numbers, beam DPS balance
-      (`beam_dps = 70.0` is a guess).
-- [ ] Enemy AI is still simple. Ranged enemies shoot and hold distance, but they
-      fire through their own allies, ignore line of sight (they will happily shoot
-      a wall they are standing behind), and never take cover themselves.
-- [ ] Elemental mages all use one attack: a single orb. The doc calls for
-      per-element attack patterns.
-- [ ] Levels 3-5. `level_01` and `level_02` are layout tests, not the doc's
-      tutorial/gunners/mixed-squad progression; `test_level` is a sandbox.
-- [ ] Doors open unconditionally. The doc's level structure implies clearing the
-      encounter first — gate the door on enemies defeated.
-- [ ] No damage numbers, and no boss-scale health bar for level 5.
-- [ ] Death sends you back to the menu, not to the start of the level. No retry
-      button and no checkpoints — consider whether a run should restart the level
-      directly once levels get longer.
-- [ ] Nothing stops a block tower leaving the playfield (QA-4): no ceiling and no
-      camera limit, so a patient player can stack their way out of a level. The
-      object cap slows this down but blocks are permanent, so the tower can be
-      rebuilt indefinitely. Wants a camera/world bound or a height limit.
-- [ ] Created blocks thrown into a pit fall forever, same leak enemies had before
-      the kill plane. Blocks are not covered by it yet.
-- [ ] Main menu uses Godot's default vector font, which fights the pixel art.
-      Wants a bitmap/pixel font.
+- [ ] **No unlockable ability beyond the base two hands.** The doc asks the POC to
+      prove "at least one unlockable ability" to validate the progression hook.
+      Create and Disintegrate are both there from the first frame; there is no
+      levelling, no unlock, and nothing for `GameFlow` to persist beyond which
+      level you reached. This is the largest remaining gap against the doc.
+- [ ] Enemy cover is opportunistic, not planned. A hurt ranged enemy backs out of
+      the firing line while reloading and takes whatever the terrain gives it; it
+      does not path to a chosen piece of cover, and it will happily back into a
+      dead end. Real cover selection needs the enemy to reason about geometry,
+      which is a bigger job than the POC needed.
+- [ ] Melee enemies still have exactly one move: walk into contact range and deal
+      damage on a cooldown. The ranged side of the cast got patterns; the melee
+      side did not.
+- [ ] No audio at all.
+
+## Done
+
+Kept for context on why things are the way they are — see git history for the
+changes themselves.
+
+- [x] **Create limiter picked: transmute energy.** Resource cost, not cooldown or
+      object cap. Blocks stay permanent and uncapped; the rate is what's limited.
+      The old cap survives only as a performance ceiling.
+- [x] **Levels 3–5 built**, and 1–2 rebuilt to the doc's progression
+      (tutorial / gunners / mixed squad / first mage / boss) instead of being
+      layout tests. Layouts are cut against the player's real movement numbers.
+- [x] **Doors gate on clearing the encounter.** A sealed door shows how many
+      enemies are left. `door_needs_clear = false` opts out (the sandbox does).
+- [x] **Per-element mage attack patterns** — fire burst, water fan, earth lob,
+      wind darts. Earth carries gravity and solves its own launch angle, so it
+      arcs over cover.
+- [x] **Ranged enemies check a line of fire.** They no longer shoot through walls
+      they're standing behind, or through their own allies; with no angle they
+      close the distance instead. Sight is line-of-sight too, with a short memory
+      so cover doesn't cause instant amnesia.
+- [x] **Damage numbers**, and a named boss bar for level 5 (`is_boss`).
+- [x] **Death offers Retry level or Back to menu** instead of dumping you at the
+      menu. No checkpoints: the level is the unit you replay.
+- [x] **QA-4, block towers leaving the playfield.** Every level builds an
+      invisible ceiling and side walls, and clamps the camera to its own extents.
+- [x] **Blocks thrown into a pit are freed** by the same kill plane that already
+      covered the player and enemies.
+- [x] **Pixel font for the menus**, generated by `pixelforge.py` and applied
+      project-wide through `assets/ui/theme.tres`.

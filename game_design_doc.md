@@ -20,7 +20,7 @@ A 2D side-view action RPG about a mage who fights using two alchemical hand abil
 - **Effect:** Spawns a wall/floor object at the hand, then **throws it** in the aimed direction as a physics object (gravity-affected, arcs depending on angle).
 - **On landing/impact:** The object becomes **permanent** terrain (wall or floor), usable for cover, platforming, or blocking enemy paths/projectiles.
 - **Design considerations for later tuning:**
-  - Since objects are permanent, unlimited creation could break level design (staircase-over-obstacle cheese, screen clutter). Plan to add a limiter later: cooldown, resource cost, and/or a cap on simultaneous created objects (oldest despawns when a new one is placed).
+  - Since objects are permanent, unlimited creation could break level design (staircase-over-obstacle cheese, screen clutter). **Decided: resource cost.** Create spends from a regenerating *transmute energy* pool (100 max, 25/block, +22/s), so blocks stay permanent and uncapped while the *rate* is limited. A simultaneous-object cap survives only as a performance ceiling, far above what the pool allows. Staircase cheese is answered separately by a per-level ceiling and camera bound rather than by the limiter.
   - Thrown objects need collision detection with existing level geometry so they land cleanly rather than clipping or landing at awkward angles.
 
 ### Right Hand — Disintegrate
@@ -94,9 +94,23 @@ CreatedObjects/
 
 ---
 
+## Decided Since
+
+- **Limiter for Create** — resource cost (transmute energy). See §Left Hand above.
+- **Elemental mage attack patterns** — fire: three-round burst down one line.
+  Water: a three-shot fan released at once. Earth: one heavy lobbed boulder that
+  arcs over cover. Wind: paired fast darts. Implemented as `Enemy.PATTERNS`,
+  keyed by shot type.
+- **First-pass stats** — player 100 HP, beam 70 DPS over 190px. Melee human 45 HP /
+  12 dmg, gunner 40 HP / 8 dmg, mages 60-80 HP, boss 280 HP. Tuned so a gunner
+  takes ~0.6s of sustained beam and the boss ~4s. Still a first pass, not balanced
+  against a real playtest.
+- **Death handling** — the death screen offers *Retry level* or *Back to menu*. The
+  level is the unit you replay; no checkpoints.
+
 ## Open Questions / Not Yet Decided
 - Full story and overarching goal (artifact-gathering theme mentioned but not finalized).
-- Specific unlockable ability list and leveling curve.
-- Elemental mage specifics (which elements, attack patterns per type).
-- Limiter mechanic for Create (cooldown vs. resource cost vs. object cap) — needed before permanent creation can ship without breaking level balance.
-- Player stats/health/damage numbers.
+- Specific unlockable ability list and leveling curve. The POC still proves only
+  the base two hands — the doc's "at least one unlockable ability" is not built.
+- Whether the elemental roster stays at four, and how elements map to levels beyond
+  the POC's five.

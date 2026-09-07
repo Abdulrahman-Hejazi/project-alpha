@@ -1,0 +1,47 @@
+[gd_resource type="Theme" load_steps=5 format=3]
+
+; Project-wide UI theme. Exists mainly to put the generated bitmap face
+; (assets/ui/pixel_font.fnt) in front of Godot's default vector font, which was
+; resampling every label against the pixel art. The .fnt imports with
+; integer-only scaling, so keep font sizes at multiples of 8.
+
+[ext_resource type="FontFile" path="res://assets/ui/pixel_font.fnt" id="1_font"]
+
+[sub_resource type="StyleBoxEmpty" id="btn_normal"]
+content_margin_left = 4.0
+content_margin_top = 2.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxFlat" id="btn_hover"]
+bg_color = Color(0.18, 0.16, 0.28, 1)
+content_margin_left = 4.0
+content_margin_top = 2.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxFlat" id="btn_focus"]
+bg_color = Color(0.13, 0.12, 0.22, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.961, 0.706, 0.235, 1)
+content_margin_left = 4.0
+content_margin_top = 2.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
+
+[resource]
+default_font = ExtResource("1_font")
+default_font_size = 8
+Button/colors/font_color = Color(0.851, 0.835, 0.906, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/colors/font_focus_color = Color(0.961, 0.706, 0.235, 1)
+Button/colors/font_pressed_color = Color(0.369, 0.878, 0.902, 1)
+Button/colors/font_disabled_color = Color(0.45, 0.44, 0.55, 1)
+Button/styles/normal = SubResource("btn_normal")
+Button/styles/hover = SubResource("btn_hover")
+Button/styles/pressed = SubResource("btn_hover")
+Button/styles/focus = SubResource("btn_focus")
+Button/styles/disabled = SubResource("btn_normal")

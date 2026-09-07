@@ -35,11 +35,17 @@ const CreatedBlockScene := preload("res://scenes/created_block.tscn")
 
 @export_group("Create (left hand)")
 @export var throw_speed := 285.0
-@export var create_cooldown := 0.35
-## POC limiter. The design doc leaves the limiter undecided (cooldown vs. cost vs.
-## cap); this is the cap variant so playtesting has something to push against.
-## Oldest block despawns when the cap is exceeded.
-@export var max_created_blocks := 12
+## Transmute energy is the Create limiter (the design doc left this open between
+## cooldown, resource cost and object cap; the resource is the one that was
+## chosen). Blocks stay permanent and uncapped by design - what is limited is how
+## fast you can make them. The pool affords a burst of four, then paces you.
+@export var max_energy := 100.0
+@export var energy_regen := 22.0  ## per second
+@export var create_cost := 25.0
+## Not a design limit: a ceiling so a very long session can't accumulate
+## unbounded rigid bodies. Set far above what the energy curve allows in practice.
+## Oldest block disintegrates if it is ever reached.
+@export var max_created_blocks := 24
 
 @export_group("Survival")
 @export var max_health := 100.0
@@ -65,24 +71,29 @@ var facing := 1
 var aim_dir := Vector2.RIGHT
 var _anim := ""
 var _anim_time := 0.0
-var _create_cd := 0.0
 var _cast_hold := 0.0
 var _circle_time := -1.0
 var _blocks: Array[Node2D] = []
 var _dead := false
 var health := 0.0
+var energy := 0.0
+## Counts down after a Create that couldn't be paid for, so the HUD can say no.
+var _deny_flash := 0.0
 var _invuln := 0.0
 var _hurt_hold := 0.0
 
 
 signal died
 signal health_changed(current: float, maximum: float)
+signal energy_changed(current: float, maximum: float)
 
 
 func _ready() -> void:
 	add_to_group("player")
 	health = max_health
+	energy = max_energy
 	health_changed.emit(health, max_health)
+	energy_changed.emit(energy, max_energy)
 	_set_anim("idle")
 	beam.visible = false
 	muzzle.visible = false
@@ -91,10 +102,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_create_cd = maxf(0.0, _create_cd - delta)
 	_cast_hold = maxf(0.0, _cast_hold - delta)
 	_invuln = maxf(0.0, _invuln - delta)
 	_hurt_hold = maxf(0.0, _hurt_hold - delta)
+	_deny_flash = maxf(0.0, _deny_flash - delta)
+	_regen_energy(delta)
 
 	_move(delta)
 	if global_position.y > fall_kill_y:
@@ -102,8 +114,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_aim()
 
-	if Input.is_action_just_pressed("create") and _create_cd == 0.0:
-		_do_create()
+	if Input.is_action_just_pressed("create"):
+		if energy >= create_cost:
+			_do_create()
+		else:
+			_deny_flash = 0.25
 	_do_disintegrate(delta if Input.is_action_pressed("disintegrate") else -1.0)
 
 	_update_anim(delta)
@@ -158,19 +173,33 @@ func _update_aim() -> void:
 		arm.visible = false
 
 
-## 1.0 right after a throw, falling to 0.0 when Create is ready again. For the HUD.
-func create_cooldown_ratio() -> float:
-	return 0.0 if create_cooldown <= 0.0 else _create_cd / create_cooldown
-
-
 func hand_position() -> Vector2:
 	return arm.position + aim_dir * HAND_REACH
 
 
 # ------------------------------------------------------- left hand: create ---
 
+func can_create() -> bool:
+	return energy >= create_cost
+
+
+## True for a moment after a Create the pool couldn't pay for. The HUD flashes
+## the gauge on this, so an ignored click reads as "no energy" rather than as a
+## dropped input.
+func create_denied() -> bool:
+	return _deny_flash > 0.0
+
+
+func _regen_energy(delta: float) -> void:
+	if _dead or energy >= max_energy:
+		return
+	energy = minf(max_energy, energy + energy_regen * delta)
+	energy_changed.emit(energy, max_energy)
+
+
 func _do_create() -> void:
-	_create_cd = create_cooldown
+	energy -= create_cost
+	energy_changed.emit(energy, max_energy)
 	_cast_hold = 0.25
 	_circle_time = 0.0
 	circle.visible = true
@@ -239,6 +268,8 @@ func take_damage(amount: float) -> void:
 	_hurt_hold = 0.25
 	health -= amount
 	health_changed.emit(health, max_health)
+	DamageNumber.spawn(self, global_position + Vector2(0, -26), amount,
+		Color(0.851, 0.31, 0.239))
 	if health <= 0.0:
 		die("damage")
 

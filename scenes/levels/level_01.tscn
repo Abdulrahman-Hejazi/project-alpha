@@ -9,8 +9,8 @@
 
 [node name="Level01" type="Node2D"]
 script = ExtResource("1_script")
-solid_rects = Array[Rect2i]([Rect2i(0, 8, 22, 6), Rect2i(28, 8, 32, 6), Rect2i(0, 0, 2, 14), Rect2i(58, 0, 2, 14), Rect2i(10, 4, 5, 1), Rect2i(34, 5, 6, 1), Rect2i(46, 2, 4, 1)])
-target_cells = Array[Vector2i]([Vector2i(30, 6), Vector2i(31, 6), Vector2i(32, 6)])
+solid_rects = Array[Rect2i]([Rect2i(0, 11, 40, 3), Rect2i(0, 0, 1, 11), Rect2i(39, 0, 1, 11), Rect2i(12, 9, 4, 1), Rect2i(31, 7, 8, 1)])
+target_cells = Array[Vector2i]([Vector2i(20, 10), Vector2i(21, 10)])
 
 [node name="Background" type="CanvasLayer" parent="."]
 layer = -10
@@ -27,18 +27,19 @@ stretch_mode = 1
 tile_set = ExtResource("2_tileset")
 
 [node name="Player" parent="." instance=ExtResource("4_player")]
-position = Vector2(96, 120)
+position = Vector2(56, 176)
 
 [node name="Door" parent="." instance=ExtResource("5_door")]
-position = Vector2(872, 128)
-
-[node name="HumanRanged" parent="." instance=ExtResource("6_enemy")]
-position = Vector2(256, 128)
-behavior = 1
-sprite_set = "human_ranged"
-attack_style = 1
+position = Vector2(568, 112)
 
 [node name="HumanMelee" parent="." instance=ExtResource("6_enemy")]
-position = Vector2(320, 128)
+position = Vector2(392, 176)
 behavior = 1
 sprite_set = "human_melee"
+attack_style = 0
+max_health = 45.0
+attack_damage = 12.0
+attack_cooldown = 1.0
+chase_speed = 78.0
+detect_range = 150.0
+takes_cover = false
