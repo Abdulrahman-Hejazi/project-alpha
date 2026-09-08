@@ -1,0 +1,354 @@
+extends Node
+## Dev-only. One live reproduction per defect recorded in TODO.md's "Bugs found in
+## testing" section, so each of them can be re-checked in one run rather than
+## re-derived. Prints REPRO for a defect still present, CLEAR for one that is not.
+##
+##   godot --headless --path . devtools/qa_probes.tscn
+##
+## Written from reading the code rather than from stumbling into things; the
+## melee-reach map in particular is what turned "cover seems unreliable" into an
+## exact statement of when it fails.
+
+## Probes that call GameFlow navigation defer a real scene change, which frees
+## this node (it *is* the current scene). Those run last, and nothing may follow
+## them.
+func _ready() -> void:
+	await _probe_melee_vertical_reach()
+	await _probe_standing_in_a_sealed_door()
+	await _probe_friendly_fire_reality()
+	await _probe_cover_actually_covers()
+	await _probe_gunner_through_adjacent_wall()
+	await _probe_cover_adjacent_vs_buried()
+	await _map_melee_reach()
+	await _block_on_own_head()
+	await _draw_order()
+	await _probe_sandbox_death_identity()   # navigates; must stay last
+	get_tree().quit()
+
+
+func _say(repro: bool, what: String) -> void:
+	print(("  REPRO  " if repro else "  CLEAR  "), what)
+
+
+func _open(path: String, frames := 6) -> Node:
+	var level: Node = load(path).instantiate()
+	add_child(level)
+	for i in frames:
+		await get_tree().physics_frame
+	return level
+
+
+func _close(level: Node) -> void:
+	level.queue_free()
+	await get_tree().process_frame
+
+
+# 1. Enemy._physics_process measures the gap to the player as absf(to_player.x).
+#    Y is dropped entirely, so a melee enemy's "contact range" is an infinitely
+#    tall column rather than a circle. Standing on a block directly above one
+#    should therefore still take hits.
+func _probe_melee_vertical_reach() -> void:
+	print("\n== melee attack range ignores vertical distance")
+	var lv := await _open("res://scenes/levels/level_01.tscn")
+	var enemy: Enemy = lv.get_node("HumanMelee")
+	var player: CharacterBody2D = lv.get_node("Player")
+
+	# Park the player 4 tiles straight up: far out of arm's reach, same column.
+	player.global_position = enemy.global_position + Vector2(0, -64)
+	player.set_physics_process(false)  # hold the position; we are testing the enemy
+	var before: float = player.health
+	for i in 240:
+		await get_tree().physics_frame
+	var took: float = before - player.health
+	_say(took > 0.0, "melee enemy hit the player standing 64px above it (%.0f damage)"
+		% took)
+	await _close(lv)
+
+
+# 2. Door only reacts to body_entered. Clearing the last enemy while already
+#    standing in the doorway should leave the door inert until you step out.
+func _probe_standing_in_a_sealed_door() -> void:
+	print("\n== clearing the room while standing in the sealed door")
+	var lv := await _open("res://scenes/levels/level_01.tscn")
+	var door: Door = lv.get_node("Door")
+	var player: CharacterBody2D = lv.get_node("Player")
+	var before: int = GameFlow.current
+
+	player.set_physics_process(false)
+	player.global_position = door.global_position
+	for i in 10:
+		await get_tree().physics_frame
+	for e in get_tree().get_nodes_in_group("enemy"):
+		e.disintegrate(9999.0)
+	for i in 30:
+		await get_tree().physics_frame
+	_say(not door.locked and GameFlow.current == before,
+		"door unlocked but did not fire while the player was already inside it")
+	GameFlow.current = before
+	await _close(lv)
+
+
+# 3. player_died() clamps `current` (-1 outside a level) to 0. Dying in the
+#    Sandbox should therefore be reported and retried as level 1.
+func _probe_sandbox_death_identity() -> void:
+	print("\n== dying in the Sandbox")
+	var before: int = GameFlow.current
+	GameFlow.current = -1  # what open_sandbox() leaves behind
+	GameFlow.player_died("fall")
+	var named := GameFlow.level_name(GameFlow.died_on)
+	_say(GameFlow.died_on == 0,
+		"death in the sandbox is reported as '%s', and Retry would load it" % named)
+	GameFlow.current = before
+
+
+# 5. The line-of-fire fix is described as stopping enemies shooting each other.
+#    Check what a shot actually does to an ally, since Projectile's mask decides
+#    that, not the aiming code.
+func _probe_friendly_fire_reality() -> void:
+	print("\n== what an enemy shot actually does to another enemy")
+	var lv := await _open("res://scenes/levels/level_03.tscn")
+	var shooter: Enemy = lv.get_node("GunnerLedge")
+	var victim: Enemy = lv.get_node("MeleeFront")
+	var before: float = victim._health
+
+	var shot: Area2D = load("res://scenes/projectile.tscn").instantiate()
+	shot.configure(Enemy.SHOTS["bullet"], 2, Vector2.RIGHT, 25.0, 120.0, 0.0)
+	shot.global_position = victim.global_position + Vector2(-40, -12)
+	lv.add_child(shot)
+	for i in 60:
+		await get_tree().physics_frame
+	print("     projectile collision_mask=%d (enemy layer is 4)"
+		% load("res://scenes/projectile.tscn").instantiate().collision_mask)
+	_say(victim._health < before,
+		"a shot fired into an ally damaged it (%.0f -> %.0f)"
+			% [before, victim._health])
+	await _close(lv)
+
+
+# 6. The design pitch is "Create a wall for cover". Sight is a ray from the
+#    enemy's eye, and a ray that *starts inside* a collider reports no hit by
+#    default. An enemy standing next to a block column it is partly buried in may
+#    therefore see straight through it - and melee's range check ignores Y, so it
+#    can also swing straight up through it.
+func _probe_cover_actually_covers() -> void:
+	print("\n== does standing on your own blocks protect you from a melee enemy")
+	var lv := await _open("res://scenes/levels/level_01.tscn")
+	var enemy: Enemy = lv.get_node("HumanMelee")
+	var player: CharacterBody2D = lv.get_node("Player")
+	var floor_y: float = enemy.global_position.y
+
+	# Two blocks stacked in the enemy's own column, player on top of them.
+	for cell in [1, 2]:
+		var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+		b.global_position = Vector2(enemy.global_position.x,
+			floor_y - float(cell) * 16.0 + 8.0)
+		lv.add_child(b)
+		await get_tree().physics_frame
+		b.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+		b.freeze = true
+		b.collision_layer = 8
+		b.landed = true
+	await get_tree().physics_frame
+
+	player.global_position = Vector2(enemy.global_position.x, floor_y - 32.0)
+	player.set_physics_process(false)
+	var before: float = player.health
+	for i in 240:
+		await get_tree().physics_frame
+	var took: float = before - player.health
+	_say(took > 0.0,
+		"player on a 2-block tower directly above a melee enemy took %.0f damage "
+		% took + "through the blocks")
+	_say(enemy._can_see(player),
+		"the enemy still reports line of sight through the block column")
+	await _close(lv)
+
+
+# 7. Same question for a gunner: can it shoot a player standing behind a wall it
+#    is itself standing against?
+func _probe_gunner_through_adjacent_wall() -> void:
+	print("\n== can a gunner shoot through a wall it is standing against")
+	var lv := await _open("res://scenes/levels/level_02.tscn")
+	var gunner: Enemy = lv.get_node("GunnerNear")
+	var player: CharacterBody2D = lv.get_node("Player")
+	var floor_y: float = gunner.global_position.y
+
+	# A block column immediately in front of the gunner, player just behind it.
+	for cell in [1, 2]:
+		var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+		b.global_position = Vector2(gunner.global_position.x + 16.0,
+			floor_y - float(cell) * 16.0 + 8.0)
+		lv.add_child(b)
+		await get_tree().physics_frame
+		b.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+		b.freeze = true
+		b.collision_layer = 8
+		b.landed = true
+	await get_tree().physics_frame
+
+	player.global_position = Vector2(gunner.global_position.x + 40.0, floor_y)
+	player.set_physics_process(false)
+	await get_tree().physics_frame
+	_say(gunner._has_line_of_fire(player),
+		"gunner reports a clear shot through the block wall in front of it")
+	var before: float = player.health
+	for i in 240:
+		await get_tree().physics_frame
+	var took: float = before - player.health
+	_say(took > 0.0, "and actually landed %.0f damage through it" % took)
+	await _close(lv)
+
+
+# 8. Narrow down probe 6: is the see-through-blocks case only reachable when the
+#    enemy is buried inside the block, or does ordinary adjacent cover leak too?
+#    This is the difference between "a niche placement bug" and "cover is broken".
+func _probe_cover_adjacent_vs_buried() -> void:
+	print("\n== cover: enemy beside the tower vs enemy inside it")
+	for buried in [false, true]:
+		var lv := await _open("res://scenes/levels/level_01.tscn")
+		var enemy: Enemy = lv.get_node("HumanMelee")
+		var player: CharacterBody2D = lv.get_node("Player")
+		var floor_y: float = enemy.global_position.y
+		# Tower either in the enemy's own column, or one tile to its right.
+		var col: float = enemy.global_position.x + (0.0 if buried else 16.0)
+		for cell in [1, 2]:
+			var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+			b.global_position = Vector2(col, floor_y - float(cell) * 16.0 + 8.0)
+			lv.add_child(b)
+			await get_tree().physics_frame
+			b.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+			b.freeze = true
+			b.collision_layer = 8
+			b.landed = true
+		await get_tree().physics_frame
+
+		player.global_position = Vector2(col, floor_y - 32.0)
+		player.set_physics_process(false)
+		await get_tree().physics_frame
+		var label := "enemy INSIDE the block column" if buried else "enemy BESIDE it"
+		_say(enemy._can_see(player), "%s: enemy reports sight of the player on top"
+			% label)
+		await _close(lv)
+
+
+func _map_melee_reach() -> void:
+	print("\n== melee reach vs a player standing on a block step")
+	print("   attack_range=22px. The range check drops the Y axis entirely, so")
+	print("   line of sight is the only thing standing between the two.")
+	print("   height  dx      sight   in-range   damage over 2s")
+	for probe in [[1, 0], [1, 8], [1, 16], [1, 20], [1, 24], [2, 0], [2, 16],
+			[2, 20], [2, 24], [3, 0], [3, 16], [3, 20], [0, 16]]:
+		var tower: int = probe[0]
+		var dx: int = probe[1]
+		var lv: Node = load("res://scenes/levels/level_01.tscn").instantiate()
+		add_child(lv)
+		for i in 6:
+			await get_tree().physics_frame
+		var enemy: Enemy = lv.get_node("HumanMelee")
+		var player: CharacterBody2D = lv.get_node("Player")
+		var floor_y: float = enemy.global_position.y
+		var col: float = enemy.global_position.x + 200.0  # clear of the start pos
+
+		for cell in range(1, tower + 1):
+			var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+			b.global_position = Vector2(col, floor_y - float(cell) * 16.0 + 8.0)
+			lv.add_child(b)
+			await get_tree().physics_frame
+			b.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+			b.freeze = true
+			b.collision_layer = 8
+			b.landed = true
+
+		player.global_position = Vector2(col, floor_y - float(tower) * 16.0)
+		player.set_physics_process(false)
+		enemy.set_physics_process(false)   # pin it; we are probing geometry
+		enemy.global_position = Vector2(col + float(dx), floor_y)
+		await get_tree().physics_frame
+
+		var sight: bool = enemy._can_see(player)
+		var in_range: bool = absf(player.global_position.x
+			- enemy.global_position.x) <= enemy.attack_range
+		# Now let the enemy act, still pinned in place.
+		enemy.set_physics_process(true)
+		var before: float = player.health
+		for i in 120:
+			enemy.global_position = Vector2(col + float(dx), floor_y)
+			await get_tree().physics_frame
+		var took: float = before - player.health
+		print("   %dx16   %+4dpx   %-5s   %-8s   %.0f"
+			% [tower, dx, sight, in_range, took])
+
+		lv.queue_free()
+		await get_tree().process_frame
+
+
+func _block_on_own_head() -> void:
+	print("\n== dropping a created block into the cell you are standing in")
+	var lv: Node = load("res://scenes/levels/level_01.tscn").instantiate()
+	add_child(lv)
+	for i in 6:
+		await get_tree().physics_frame
+	var player: CharacterBody2D = lv.get_node("Player")
+	var start := Vector2(18 * 16 + 8, 11 * 16)
+	player.global_position = start
+	for i in 10:
+		await get_tree().physics_frame
+
+	# Spawn a block squarely on the player and freeze it there, which is what a
+	# straight-down throw at your own feet resolves to after the grid snap.
+	var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+	b.global_position = player.global_position + Vector2(0, -8)
+	lv.add_child(b)
+	for i in 2:
+		await get_tree().physics_frame
+	b.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+	b.freeze = true
+	b.collision_layer = 8
+	b.landed = true
+	b.global_position = (b.global_position - Vector2(8, 8)).snapped(Vector2(16, 16)) \
+		+ Vector2(8, 8)
+	for i in 10:
+		await get_tree().physics_frame
+
+	var overlapping: bool = absf(b.global_position.x - player.global_position.x) < 13.0 \
+		and absf(b.global_position.y - 10.0 - player.global_position.y) < 18.0
+	_say(overlapping, "player and a landed block occupy the same space")
+
+	# Can they walk out of it?
+	Input.action_press("move_right")
+	var before: float = player.global_position.x
+	for i in 90:
+		await get_tree().physics_frame
+	Input.action_release("move_right")
+	var moved: float = player.global_position.x - before
+	_say(moved < 8.0, "player moved only %.0fpx in 1.5s of holding right" % moved)
+
+	# And can they beam their way out?
+	var still_there := is_instance_valid(b)
+	if still_there:
+		b.disintegrate(9999.0)
+		await get_tree().physics_frame
+	_say(false, "the block is destructible, so Disintegrate is always an escape")
+
+	lv.queue_free()
+	await get_tree().process_frame
+
+
+func _draw_order() -> void:
+	print("\n== draw order of created blocks against the player")
+	var lv: Node = load("res://scenes/levels/level_01.tscn").instantiate()
+	add_child(lv)
+	for i in 6:
+		await get_tree().physics_frame
+	var player: CharacterBody2D = lv.get_node("Player")
+	var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+	lv.add_child(b)
+	await get_tree().physics_frame
+	print("     player z_index=%d, child index=%d" % [player.z_index,
+		player.get_index()])
+	print("     block  z_index=%d, child index=%d" % [b.z_index, b.get_index()])
+	_say(b.get_index() > player.get_index() and b.z_index <= player.z_index,
+		"blocks are added after the player with the same z_index, so a block "
+		+ "sharing the player's cell draws over them")
+	lv.queue_free()
+	await get_tree().process_frame

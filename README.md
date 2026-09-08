@@ -142,9 +142,13 @@ element now changes what the fight feels like, not just its hue.
 unobstructed line through solid geometry — allies don't hide you, and ducking behind
 a created wall breaks it, though an enemy stays alert for `ALERT_MEMORY` seconds
 after losing you. `_has_line_of_fire()` additionally counts *other enemies* as
-obstructions, so a gunner no longer puts a round into a squadmate's back or fires
-through the wall it is standing behind; with no clear angle it closes the distance
-instead of shooting.
+obstructions, so a gunner holds fire rather than shooting down a line its own
+squadmate is standing in; with no clear angle it closes the distance instead.
+
+That last part is about how the fight reads, not about damage: `projectile.tscn`
+has `collision_mask = 11` (terrain, player, landed blocks), so an enemy shot has
+never been able to hurt another enemy — it passed harmlessly through. Two known
+gaps in these checks are recorded under *Bugs found in testing* in `TODO.md`.
 
 **Cover.** With `takes_cover` on, a ranged enemy hurt below `cover_health_ratio`
 steps out of the firing line while its attack recharges, then re-emerges. This is
@@ -198,12 +202,40 @@ a build to ship.
 ```
 godot --headless --path . devtools/check_project.tscn   # every script parses, every scene instantiates
 godot --headless --path . devtools/test_gameplay.tscn   # the rules that are easy to break
+godot --headless --path . devtools/qa_probes.tscn       # one repro per known bug
 godot --path . devtools/shot.tscn -- res://scenes/main_menu.tscn out.png 30
 ```
 
 `test_gameplay.tscn` covers the exit gate, the world fence and camera box, the kill
-plane, the boss bar binding, the energy limiter, line-of-fire blocking, and level
-1's two-block jump. Both exit non-zero on failure.
+plane, the boss bar binding, the energy limiter, line-of-fire blocking, level 1's
+two-block jump, that every enemy in every level can be beamed from somewhere the
+player can stand, and that every level can be entered and crossed. It exits
+non-zero on failure, as does `check_project.tscn`.
+
+`qa_probes.tscn` is the other half: one live reproduction per entry in TODO.md's
+*Bugs found in testing*, printing REPRO while a defect is present and CLEAR once it
+is gone. It always exits zero — it reports, it does not gate.
+
+`qa_shots.tscn` stages specific in-game moments and writes a PNG of each, so the
+visual side of a pass gets looked at rather than assumed:
+
+```
+godot --path . devtools/qa_shots.tscn -- <outdir>
+```
+
+Two more have to run as **autoloads**. They drive the game's real navigation, and a
+scene change frees whatever is currently the scene — so they need to sit under the
+root instead. Add one line to `[autoload]` in `project.godot`, run it against the
+matching (deliberately empty) scene, then take the line out again:
+
+```
+QARunner="*res://devtools/qa_runner.gd"     godot --headless --path . devtools/qa_runner.tscn
+QAMetrics="*res://devtools/qa_metrics.gd"   godot --headless --path . devtools/qa_metrics.tscn
+```
+
+`qa_runner` walks the menus, the whole level chain through real doors, death and
+retry, and the save file; `qa_metrics` reports time-to-kill, survival time and the
+energy curve.
 
 ## Physics layers
 

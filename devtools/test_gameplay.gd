@@ -19,6 +19,7 @@ func _ready() -> void:
 	await _test_line_of_fire()
 	await _test_tutorial_gap()
 	await _test_every_enemy_is_reachable()
+	await _test_levels_are_traversable()
 	print("TEST RESULT failures=", _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -267,3 +268,63 @@ func _standing_spots(level: Node) -> Array[Vector2]:
 		if not solid.has(cell + Vector2i.UP):
 			out.append(Vector2(cell.x * 16 + 8, cell.y * 16))
 	return out
+
+
+## Reachability says every enemy can be shot; this says the player can physically
+## get to where they need to stand. A level that cannot be crossed is the most
+## expensive bug a gated game can ship, so it is walked rather than reasoned about.
+func _test_levels_are_traversable() -> void:
+	print("every level can be entered and crossed")
+	for i in GameFlow.LEVELS.size():
+		var level := await _open(GameFlow.LEVELS[i], 20)
+		var player: CharacterBody2D = level.get_node("Player")
+		var door: Node2D = level.get_node("Door")
+		_ok(player.is_on_floor(), "%s: spawn is on solid ground" % level.name)
+		_ok(player.health == player.max_health,
+			"%s: spawn is not inside a hazard" % level.name)
+		_ok(door.global_position.y <= level.kill_y,
+			"%s: the exit is inside the playfield" % level.name)
+		await _close(level)
+
+	# Level 3's pit is the only hard traversal gate in the set: it cannot be
+	# bridged, because a block thrown into it falls past the kill plane. If the
+	# jump does not clear it, half the encounter is unreachable and the gated door
+	# never opens.
+	var l3 := await _open("res://scenes/levels/level_03.tscn")
+	var p3: CharacterBody2D = l3.get_node("Player")
+	for e in get_tree().get_nodes_in_group("enemy"):
+		e.queue_free()
+	await get_tree().physics_frame
+
+	var crossed := false
+	for run_up in 26:
+		p3.global_position = Vector2(22 * 16, 13 * 16)
+		p3.velocity = Vector2.ZERO
+		await _hold(10)
+		await _hold(run_up, ["move_right"])
+		await _hold(1, ["move_right"], ["jump"])
+		await _hold(45, ["move_right"])
+		if p3.global_position.x > 30 * 16 and p3.is_on_floor():
+			crossed = true
+			break
+	for a in ["move_right", "jump"]:
+		if Input.is_action_pressed(a):
+			Input.action_release(a)
+	_ok(crossed, "level 3: the 3-tile pit is clearable by running and jumping")
+	await _close(l3)
+
+
+## Run physics frames with `held` actions down. `tap` actions are pressed for one
+## frame, so is_action_just_pressed sees them.
+func _hold(frames: int, held: Array = [], tap: Array = []) -> void:
+	for a in held:
+		Input.action_press(a)
+	for a in tap:
+		Input.action_press(a)
+	await get_tree().physics_frame
+	for a in tap:
+		Input.action_release(a)
+	for i in maxi(0, frames - 1):
+		await get_tree().physics_frame
+	for a in held:
+		Input.action_release(a)

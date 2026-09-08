@@ -55,6 +55,113 @@
         stingy is exactly what playtesting should answer.
       - Level 5 puts five enemies in one room. It has never been beaten by a human.
 
+## Bugs found in testing
+
+From a QA pass on `35e8f32` (2026-09-08). Every entry has a live reproduction in
+`devtools/qa_probes.tscn`, which prints REPRO while the defect is present and
+CLEAR once it is gone — fix one and re-run to confirm, rather than re-deriving it.
+
+- [ ] **P1 — Melee attacks ignore vertical distance.** `scripts/enemy.gd:221`
+      computes `var gap := absf(to_player.x)` and line 224 gates the attack on
+      `gap <= attack_range`. Y is dropped, so a melee enemy's contact range is an
+      infinitely tall column rather than a circle.
+
+      This breaks level 1's lesson. The tutorial teaches "throw a block, stand on
+      it"; a one-block step gives no protection at all, because the enemy hits you
+      through the floor you are standing on. Mapped by pinning an enemy at fixed
+      offsets from a step (`_map_melee_reach`):
+
+      ```
+      height  dx      sight   in-range   damage over 2s
+      1x16     +0px   true    true       12    <- hit from below
+      1x16    +16px   true    true       12    <- hit from below
+      1x16    +20px   true    true       12    <- hit from below
+      2x16     +0px   false   true        0    (saved only by line of sight)
+      3x16    +20px   false   true        0    (saved only by line of sight)
+      ```
+
+      Two blocks is only safe because sight is incidentally blocked — the range
+      check still says yes. Separately, an enemy lands hits on a player hovering
+      64px above it in clear air, so a jump does not escape one either.
+
+      Fix: put Y back in — `to_player.length() <= attack_range`, or keep the
+      horizontal check and add a vertical tolerance of roughly the body height.
+
+- [ ] **P1 — The exit does not fire if the player is already standing in it when
+      it unlocks.** `scripts/door.gd:32` subscribes to `body_entered` only, so
+      clearing the last enemy while inside the door's `Area2D` leaves it visibly
+      open — tint restored, hint gone — and completely inert until the player
+      steps out and walks back in.
+
+      Not an edge case: enemies patrol onto the door tile. Level 2's `GunnerFar`
+      starts two tiles from the exit and walks onto it, so killing the last enemy
+      while standing at the door is the *likely* case there.
+
+      Fix: re-check `get_overlapping_bodies()` inside `set_locked(false)`.
+
+- [ ] **P2 — Dying in the Sandbox is reported and retried as Level 1.**
+      `scripts/game_flow.gd:94` does `died_on = maxi(current, 0)`, and
+      `open_sandbox()` leaves `current = -1`. The death screen therefore reads
+      "you fell in level 1 - tutorial", and **Retry loads level 1** instead of the
+      sandbox.
+
+      Fix: give the sandbox its own identity, or hide Retry when `current < 0`.
+
+- [ ] **P2 — The line-of-fire check reports a clear shot through a wall the enemy
+      is touching.** Godot's `intersect_ray` ignores a collider the ray starts
+      *inside* (`hit_from_inside` is false by default). `Enemy._muzzle()` sits 10px
+      in front of the body, so a created block directly ahead swallows the ray
+      origin: `_has_line_of_fire()` returns true, the enemy fires, and the shot
+      dies on the wall for nothing.
+
+      The effect is mild — wasted shots and an enemy that looks stupid — but this
+      is the mechanism the whole "stop shooting through walls" behaviour rests on,
+      and it is the same root cause as the melee/sight coupling above.
+
+      Fix: set `hit_from_inside = true` on the query, or start the ray at the body
+      centre rather than at the muzzle.
+
+- [ ] **P3 — Created blocks draw over the player.** Blocks are added to the level
+      after the `Player` node at the same `z_index` (player child index 2, blocks
+      from 8 up), so a block sharing the player's cell renders on top of them and
+      the player disappears behind it.
+
+      Not a trap: blocks are always destructible, so Disintegrate is a guaranteed
+      escape and no soft-lock exists. Fix by giving the player a higher `z_index`.
+
+## Observations from testing
+
+Not defects — behaviour that works as coded and wants a decision.
+
+- [ ] **Every room is completely passive until you walk into it.** Standing at the
+      entrance of all five levels: 90 seconds, zero damage, full health. Enemies
+      never advance beyond their patrol, so there is no time pressure anywhere and
+      a fight can always be disengaged and reset by backing out of `detect_range`.
+- [ ] **No completion screen.** Finishing level 5 returns to the main menu, so a
+      full clear simply stops.
+- [ ] **`hide_health_when_full` is off by default**, so every enemy carries a full
+      red bar at all times. That default was chosen when levels held two enemies;
+      level 5 now holds five, and level 2 shows three full bars at once.
+- [ ] **The sandbox has no exit door**, which makes `door_needs_clear = false` on
+      it dead configuration.
+- [ ] **A corrupt progress file leaves `unlocked` at whatever it already was**
+      rather than resetting. Harmless, but it is an accident rather than a policy.
+
+## Verified working
+
+Recorded so a future change that breaks one of these is recognisable as a
+regression. All of it is covered by `devtools/test_gameplay.tscn` and
+`devtools/qa_runner.tscn`.
+
+Full chain end-to-end, walking into real doors: all five levels load, seal,
+unlock on clear and advance; level 5 returns to the menu; the run unlocks every
+level and the progress file survives it. Retry restores health, energy and the
+whole encounter. Esc leaves a level. Over-large and corrupt saves are both
+handled, and out-of-range level indices are rejected. Sixty forced Creates stayed
+inside the 24-block ceiling. The world fence held against 400 frames of trying to
+stack out of the level. Level 3's pit is jumpable. Every level spawns the player
+on solid ground. The beam does not cut through a shelf to the enemy on top of it.
+
 ## Design decisions still open (from `game_design_doc.md`)
 
 - [ ] **No unlockable ability beyond the base two hands.** The doc asks the POC to
@@ -84,14 +191,18 @@ changes themselves.
       (tutorial / gunners / mixed squad / first mage / boss) instead of being
       layout tests. Layouts are cut against the player's real movement numbers.
 - [x] **Doors gate on clearing the encounter.** A sealed door shows how many
-      enemies are left. `door_needs_clear = false` opts out (the sandbox does).
+      enemies are left. `door_needs_clear = false` opts out — though the sandbox,
+      the only scene that sets it, turns out to have no door at all.
 - [x] **Per-element mage attack patterns** — fire burst, water fan, earth lob,
       wind darts. Earth carries gravity and solves its own launch angle, so it
       arcs over cover.
-- [x] **Ranged enemies check a line of fire.** They no longer shoot through walls
-      they're standing behind, or through their own allies; with no angle they
-      close the distance instead. Sight is line-of-sight too, with a short memory
-      so cover doesn't cause instant amnesia.
+- [x] **Ranged enemies check a line of fire**, and hold fire down a line another
+      enemy is standing in; with no angle they close the distance instead. Sight
+      is line-of-sight too, with a short memory so cover doesn't cause instant
+      amnesia. Two caveats testing turned up, both above: the check still reads
+      clear through a wall the enemy is *touching*, and the ally half of it was
+      never a damage fix — `projectile.tscn` masks out the enemy layer, so an
+      enemy shot has always passed harmlessly through another enemy.
 - [x] **Damage numbers**, and a named boss bar for level 5 (`is_boss`).
 - [x] **Death offers Retry level or Back to menu** instead of dumping you at the
       menu. No checkpoints: the level is the unit you replay.
