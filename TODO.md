@@ -76,6 +76,36 @@
       ASCII only, one weight, no kerning pairs. Worth replacing alongside the
       sprites. Sizes must stay multiples of 8 — the import is integer-scale only.
 
+## Mechanics
+
+- [ ] **Health potions.** Health now carries between levels (it belongs to the
+      run, not the level), so there is no longer a free top-up at every door.
+      That is deliberate, but it only works if there is *some* way back up:
+      without one, a run that reaches level 4 on 20 HP is effectively over, and
+      the player's only move is to die on purpose so Retry hands them a full bar
+      — which is a worse game than the one the carry is trying to create.
+
+      Open questions, none of them answered yet:
+      - **Where they come from.** Placed in levels as pickups, dropped by
+        enemies, or both. Placed is the more controllable, and fits levels that
+        are already hand-built from exported rects.
+      - **How much they give.** A flat amount, a fraction of max, or a full heal.
+        A flat amount is the one that keeps the carry meaningful.
+      - **Whether they are carried.** An inventory of potions used on demand is a
+        different (and bigger) game than a pickup you heal by touching. Touch-to-
+        heal is the POC-sized version.
+      - **How they read on screen.** Needs art and a HUD affordance, and the
+        colour language is already spoken for — gold is Create, cyan is
+        Disintegrate, so a potion wants its own hue.
+      - **What they do to the balance pass**, which has never been run. See the
+        stat-pass item below: the whole cast was fitted around a 100 HP player
+        who arrived at every level full.
+
+      Likely shape: a small `Area2D` pickup in the `scenes/` tree with a
+      `heal_amount` export, placed per level the way `target_cells` already
+      places practice blocks, calling a new `Player.heal()` that clamps to
+      `max_health` and emits `health_changed`.
+
 ## Balance
 
 - [ ] **The stat pass is a first pass, not a balanced one.** Numbers now exist and
@@ -94,82 +124,15 @@
 
 ## Bugs found in testing
 
-From a QA pass on `35e8f32` (2026-09-08). Every entry has a live reproduction in
-`devtools/qa_probes.tscn`, which prints REPRO while the defect is present and
-CLEAR once it is gone — fix one and re-run to confirm, rather than re-deriving it.
+From QA passes on `35e8f32` (2026-09-08) and `4c2b6b4` (2026-10-08). Every entry
+has a live reproduction in `devtools/qa_probes.tscn`, which prints REPRO while
+the defect is present and CLEAR once it is gone — fix one and re-run to confirm,
+rather than re-deriving it.
 
-Every defect from that pass is fixed. `qa_probes.tscn` runs clean — no REPRO
-anywhere — and the write-ups are in Done below. One entry was withdrawn rather
-than fixed: the "block pins you in your own cell" defect never existed, and the
-probe that reported it was measuring a wall. That is in Done too.
-
-A second pass on `4c2b6b4` (2026-10-08) found three more, none of which the
-existing suites cover. All three are about state the player cannot see going
-wrong, which is why they survived a green suite.
-
-- [ ] **P1 — The exit can unlock with enemies still alive.** `Enemy.disintegrate()`
-      has no guard once `_health` is already at or below zero, and `queue_free()`
-      is deferred, so one enemy can emit `killed` twice. `Level._on_enemy_down()`
-      counts emissions, not bodies, so `_live_enemies` drops by two for one death
-      — and at zero the door opens.
-
-      This defeats the entire reason doors are gated. Reproduction, in level 3:
-
-      ```
-      route                 result
-      beamed only           4 -> 3 alive, hint "3 left"   correct
-      fell out only         4 -> 3 alive, hint "3 left"   correct
-      beamed AND falls out  4 -> 3 alive, hint "2 left"   counted twice
-      ```
-
-      Then clearing the rest: the exit unlocked with **one enemy still alive and
-      fighting**. The hint over the door shows the slip before it matters, which
-      is the tell to watch for.
-
-      Reachable because the beam and the kill plane can both finish the same
-      enemy: an enemy on a created block over level 3's pit, beamed as the block
-      goes and again as it falls, is the ordinary case. `_fall_out()` and
-      `disintegrate()` each emit `killed` unconditionally.
-
-      Fix: give `Enemy` the `_dead` latch `Player` already has, and emit `killed`
-      exactly once. Counting live bodies rather than signals would also work and
-      is harder to get wrong.
-
-- [ ] **P2 — Dying in the same frame you reach the exit loses the run.**
-      `GameFlow` has no latch for "a transition is already pending": `_go()` just
-      queues `change_scene_to_file`, and `Door._on_body_entered()` checks `_used`
-      but never whether the player is dead. Both orderings are wrong, and which
-      one happens is down to node order:
-
-      - *death resolves first* — `player_died()` sets `current = -1`, then the
-        door's `next_level()` reads `current + 1 = 0` and loads **level 1**. You
-        die on level 2 and wake up in the tutorial, with no death screen.
-      - *the door resolves first* — `next_level()` advances `current` to the next
-        level, then `player_died()` records *that* as `died_on`. The death screen
-        names a level you never played and **Retry skips you forward into it**,
-        now unlocked.
-
-      Fix: ignore a dead body in `Door._on_body_entered()`, and have `GameFlow`
-      refuse a second navigation once one is queued.
-
-- [ ] **P2 — The block cap can delete the ground under you, and over a pit that
-      kills you.** `max_created_blocks = 24`; `Player._do_create()` evicts the
-      oldest block when the cap is exceeded, with no regard for whether the
-      player is standing on it. Staged over level 3's pit: the player perched on
-      their own block, created 24 more, the first was freed under them and they
-      fell to `kill_y` and died.
-
-      `README.md` calls the cap "a perf ceiling well above what the pool allows",
-      and that is the part that is wrong. The pool is a *rate* limit, not a total:
-      four blocks up front and one per 1.14s reaches 24 in about 23 seconds, which
-      is an ordinary bridge-building session. The cap is reachable in normal play
-      and silently violates the "blocks are permanent" promise it is documented as
-      not affecting.
-
-      Fix options: evict the oldest block the player is *not* standing on; refuse
-      the Create instead of evicting; or raise the cap and keep it genuinely out
-      of reach. Worth deciding deliberately — see the Create limiter design note.
-
+**Nothing is open.** All of it is fixed and written up in Done below, and
+`qa_probes.tscn` runs clean: no REPRO anywhere. One entry was withdrawn rather
+than fixed — the "block pins you in your own cell" defect never existed, and the
+probe reporting it was measuring a wall.
 
 ## Observations from testing
 
@@ -246,6 +209,67 @@ on solid ground. The beam does not cut through a shelf to the enemy on top of it
 - [ ] No audio at all.
 
 ## Done
+
+- [x] **The exit could unlock with enemies still alive** (2026-10-08).
+      `Enemy.disintegrate()` had no guard once `_health` was already at or below
+      zero, and `_fall_out()` emitted `killed` unconditionally; `queue_free()` is
+      deferred, so a dead enemy was still in the tree and still processing for
+      the rest of the frame — long enough to die twice. `Level._on_enemy_down()`
+      counts emissions rather than bodies, so one death took two off
+      `_live_enemies`, and at zero the door opened on an occupied room.
+
+      `Enemy` now carries the `_dead` latch `Player` already had, set by
+      whichever route gets there first, so `killed` fires exactly once. The probe
+      kills an enemy with the beam on the same frame it crosses the kill plane —
+      the ordinary case being an enemy beamed off a created block as it drops
+      into level 3's pit — and the door hint now matches the body count.
+
+- [x] **Dying in the same frame you reached the exit lost the run** (2026-10-08).
+      `_go()` queued `change_scene_to_file` with no latch, and the door never
+      asked whether the body entering it was dead. Whichever request was queued
+      second won, and the loser still rewrote `current`, `died_on` and the save
+      file on its way past: death-first dumped you into **level 1** with no death
+      screen, door-first named a level you had never played and sent Retry
+      forward into it.
+
+      Three changes, because the race has two halves and a tie to break.
+      `Door._on_body_entered()` ignores a body whose new `Player.is_dead()` says
+      the run is over, so death-first ends at the death screen on the right
+      level. `GameFlow._go()` latches `_leaving` until the swap lands, so a
+      second navigation cannot overwrite the first one's bookkeeping. And
+      `player_died()` returns early while that latch is up — the only way to be
+      mid-transition *and* dying is to have reached the exit this frame, and
+      crossing it counts as finishing the level, so door-first now simply
+      completes it.
+
+- [x] **The block cap deleted the ground under the player** (2026-10-08).
+      `_do_create()` evicted the oldest block once `max_created_blocks` was
+      exceeded without checking whether the player was standing on it. Over level
+      3's pit that was fatal: perched on their own block, twenty-four creates
+      later the first was freed beneath them and they fell to `kill_y`.
+
+      The cap is reachable in ordinary play, which is the part `README.md` had
+      wrong when it called it "well above what the pool allows" — the pool is a
+      *rate* limit, not a total, so twenty-four blocks is about twenty-three
+      seconds of bridge-building. `_evict_over_cap()` now takes the oldest block
+      the player is **not** standing on, and if every remaining block is underfoot
+      (a 24-block tower one tile wide) it goes one over the cap rather than
+      dropping them. A ceiling on how many bodies exist, not a trapdoor.
+
+- [x] **Health carries between levels** (2026-10-08). It belongs to the run, not
+      the level, so an exit no longer heals you: `GameFlow.carried_health` is
+      read off the player still standing in the doorway by `next_level()`, and
+      consumed once by the next `Player` to enter the tree. Every fresh start —
+      new run, retry after dying, sandbox, level picked from the menu — clears it
+      and begins full, so `start_level()` only keeps it when `next_level()` asks.
+
+      Energy is deliberately not carried: it refills in a few seconds, so holding
+      it over would only mean standing still at the start of a level.
+
+      `qa_runner` takes a wound on every level of the chain and asserts the total
+      survives each door (100 → 93 → 86 → 79), and that a retry still restores
+      full health. Recovery between fights is now a gap in the design rather than
+      a freebie at the door — see health potions under Mechanics.
 
 - [x] **The beam no longer shoots incoming fire out of the air** (2026-10-08).
       Deleting an attack was strictly better than avoiding it, so every ranged

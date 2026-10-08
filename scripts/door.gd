@@ -75,6 +75,13 @@ func _refresh() -> void:
 func _on_body_entered(body: Node) -> void:
 	if _used or not body.is_in_group("player"):
 		return
+	# A player who died this frame is still a body in the "player" group, and
+	# still overlapping. Advancing the level for them raced the death screen:
+	# whichever scene change was queued second won, so dying on the threshold
+	# either dropped you into level 1 or skipped you into a level you had never
+	# played. Death wins the tie; the exit is for the living.
+	if body.has_method("is_dead") and body.is_dead():
+		return
 	if locked:
 		# Say why nothing happened, rather than silently ignoring the player.
 		_nudge()

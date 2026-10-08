@@ -21,6 +21,20 @@ Dying ends the run: falling out of the level or dropping to zero health shows th
 death screen, which offers **Retry level** or **Back to menu**. There is no
 mid-level respawn and no checkpoint — the level is the unit you replay.
 
+**Health carries between levels.** It belongs to the run, not to the level, so
+walking through an exit takes your wounds with you: finish level 2 on 40 HP and
+level 3 opens on 40 HP. A level is not a heal. Everything that is a fresh start
+— a new run, a retry after dying, the sandbox, a level picked from the menu —
+begins at full. `GameFlow.carried_health` holds the value across the swap and is
+consumed once, by the next `Player` to enter the tree.
+
+Transmute energy is *not* carried: it refills on its own in a few seconds, so
+holding it over would only mean standing still at the start of a level.
+
+Recovery between fights is a planned pickup rather than a free reset at the door
+— see *health potions* in `TODO.md`. Until that exists, a run that reaches level
+5 badly hurt may not be winnable, which is the trade the carry is meant to create.
+
 ## Create's limiter: transmute energy
 
 Created blocks are **permanent and uncapped**. What is limited is how fast you can
@@ -239,9 +253,9 @@ non-zero on failure, as does `check_project.tscn`.
 
 `qa_probes.tscn` is the other half: one live reproduction per entry in TODO.md's
 *Bugs found in testing*, printing REPRO while a defect is present and CLEAR once it
-is gone. It always exits zero — it reports, it does not gate. It currently prints
-three REPRO, one per open entry in that list; everything else is CLEAR and stands
-as a regression guard, so a CLEAR turning back into a REPRO is news.
+is gone. It always exits zero — it reports, it does not gate. Every probe
+currently prints CLEAR, so the set stands as a regression guard rather than a bug
+list: a REPRO appearing in it is news.
 
 Read a CLEAR with one eye open. Three times in this pass a probe was wrong rather
 than the game — twice reporting a false CLEAR, once inventing a defect outright —

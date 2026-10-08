@@ -45,6 +45,16 @@ var unlocked := 0
 var died_on := 0
 ## How they died: "fall" or "damage". The death screen says which.
 var died_cause := "fall"
+## True while a scene change is queued but has not landed, so a second request
+## in the same frame cannot overwrite the first one's bookkeeping.
+var _leaving := false
+## Health the player takes into the next level, or negative for "start full".
+## Damage persists along the level chain: health belongs to the run, not to the
+## level, so walking through an exit carries your wounds with you. Everything
+## that is a fresh start - a new run, a retry, the sandbox, a level picked from
+## the menu - clears it. Recovery is a planned pickup, not a free reset at the
+## door (see TODO's health potions).
+var carried_health := -1.0
 
 
 func _ready() -> void:
@@ -58,10 +68,14 @@ func start_game() -> void:
 	start_level(unlocked)
 
 
-func start_level(index: int) -> void:
+## `carry_health` is set only by next_level(). Every other way into a level is a
+## fresh start and resets the player to full.
+func start_level(index: int, carry_health := false) -> void:
 	if index < 0 or index >= LEVELS.size():
 		to_menu()
 		return
+	if not carry_health:
+		carried_health = -1.0
 	current = index
 	_unlock(index)
 	level_changed.emit(index)
@@ -74,21 +88,30 @@ func next_level() -> void:
 		# rather than dead-ending on a black screen.
 		to_menu()
 		return
-	start_level(current + 1)
+	# Walking through the exit is the one transition that keeps your health.
+	# Read it off the player who is still standing in the doorway, before the
+	# scene swap takes them with it.
+	var player := get_tree().get_first_node_in_group("player")
+	if player:
+		carried_health = player.health
+	start_level(current + 1, true)
 
 
 func to_menu() -> void:
 	current = -1
+	carried_health = -1.0
 	_go(MENU)
 
 
 func to_level_select() -> void:
 	current = -1
+	carried_health = -1.0
 	_go(LEVEL_SELECT)
 
 
 func open_sandbox() -> void:
 	current = SANDBOX_INDEX
+	carried_health = -1.0
 	_go(SANDBOX)
 
 
@@ -96,6 +119,13 @@ func open_sandbox() -> void:
 ## death screen offers a retry, so dying costs you the level rather than the
 ## session. There are no checkpoints - a level is the unit you replay.
 func player_died(cause := "fall") -> void:
+	# Already on the way somewhere. The only way to be mid-transition and dying
+	# is to have reached the exit this same frame, and crossing it counts as
+	# finishing the level - so the death that lands in the same breath does not
+	# also take the run, and more importantly does not rewrite `current` and
+	# `died_on` underneath the transition that is already queued.
+	if _leaving:
+		return
 	died_on = current if current == SANDBOX_INDEX else maxi(current, 0)
 	died_cause = cause
 	current = -1
@@ -110,6 +140,15 @@ func retry_level() -> void:
 	start_level(died_on)
 
 
+## Health for a Player entering a level: whatever survived the last one, or a
+## negative number meaning "full". Reading it clears it, so a value left over
+## from an abandoned transition cannot leak into some later level.
+func take_carried_health() -> float:
+	var carried := carried_health
+	carried_health = -1.0
+	return carried
+
+
 func level_name(index: int) -> String:
 	if index == SANDBOX_INDEX:
 		return "the Sandbox"
@@ -118,10 +157,26 @@ func level_name(index: int) -> String:
 	return "Level %d - %s" % [index + 1, LEVEL_TITLES[index]]
 
 
+## Queue a scene change, and refuse to queue a second one on top of it.
+##
+## `change_scene_to_file` is deferred, so between asking and arriving there is a
+## window in which something else can ask too - and the loser of that race still
+## mutates `current`, `died_on` and the save file on its way past. Dying in the
+## same frame as reaching an exit did exactly that. The first request through
+## wins; the latch lifts when the new scene is actually in place.
 func _go(path: String) -> void:
-	# Deferred: a scene swap can't happen while the tree is busy processing the
-	# very node that asked for it (a door's Area2D callback, say).
+	if _leaving:
+		return
+	_leaving = true
 	get_tree().change_scene_to_file.call_deferred(path)
+	_clear_leaving.call_deferred()
+
+
+func _clear_leaving() -> void:
+	# One more deferred hop: change_scene_to_file is itself deferred, so clearing
+	# the latch in the same batch would lift it before the swap has happened.
+	await get_tree().process_frame
+	_leaving = false
 
 
 # --------------------------------------------------------------- progress ---

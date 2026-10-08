@@ -94,7 +94,15 @@ signal energy_changed(current: float, maximum: float)
 
 func _ready() -> void:
 	add_to_group("player")
+	# Health belongs to the run, not to the level: whatever survived the last
+	# exit carries in. A negative value means a fresh start - a new run, a retry
+	# after dying, the sandbox, or a level picked from the menu - and that starts
+	# full. Energy is not carried: it refills on its own in seconds, so holding
+	# it over would only mean standing still at the start of a level.
 	health = max_health
+	var carried := GameFlow.take_carried_health()
+	if carried > 0.0:
+		health = minf(carried, max_health)
 	energy = max_energy
 	health_changed.emit(health, max_health)
 	energy_changed.emit(energy, max_energy)
@@ -187,6 +195,12 @@ func can_create() -> bool:
 	return energy >= create_cost
 
 
+## Whether the run is already over for this player. The exit asks, so that dying
+## on the threshold cannot also advance the level.
+func is_dead() -> bool:
+	return _dead
+
+
 ## True for a moment after a Create the pool couldn't pay for. The HUD flashes
 ## the gauge on this, so an ignored click reads as "no energy" rather than as a
 ## dropped input.
@@ -218,10 +232,44 @@ func _do_create() -> void:
 	block.tree_exited.connect(func(): _blocks.erase(block))
 
 	_blocks.append(block)
+	_evict_over_cap()
+
+
+## Drop the oldest blocks once the cap is exceeded - but never the one holding
+## the player up. Evicting blindly deleted the floor from under them, and over a
+## pit that was simply fatal: the cap is reachable in ordinary play, because the
+## energy pool is a rate limit rather than a total and twenty-four blocks is
+## about twenty-three seconds of bridge-building. The oldest block the player is
+## not standing on goes instead, so the cap stays a ceiling on how many bodies
+## exist rather than a trapdoor.
+func _evict_over_cap() -> void:
 	while _blocks.size() > max_created_blocks:
-		var oldest: Node2D = _blocks.pop_front()
+		var victim := -1
+		for i in _blocks.size():
+			var b: Node2D = _blocks[i]
+			if not is_instance_valid(b):
+				victim = i
+				break
+			if not _is_standing_on(b):
+				victim = i
+				break
+		# Everything left is underfoot, which takes a 24-block tower one tile
+		# wide. Leave it: going one over the cap is better than dropping them.
+		if victim < 0:
+			return
+		var oldest: Node2D = _blocks[victim]
+		_blocks.remove_at(victim)
 		if is_instance_valid(oldest):
 			oldest.disintegrate(9999.0)
+
+
+## Is this block the ground under the player? Generous on purpose - a block
+## being half-stood-on still counts, since the cost of guessing wrong is a death.
+func _is_standing_on(block: Node2D) -> bool:
+	if not is_on_floor():
+		return false
+	var to_block := block.global_position - global_position
+	return absf(to_block.x) <= 14.0 and to_block.y > 0.0 and to_block.y <= 20.0
 
 
 # ------------------------------------------- right hand: disintegrate beam ---

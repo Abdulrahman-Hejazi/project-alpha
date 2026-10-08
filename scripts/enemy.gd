@@ -164,6 +164,13 @@ signal health_ratio_changed(ratio: float)
 @onready var bar_fill: Sprite2D = $HealthBar/BarFill
 
 var _health := 0.0
+## Latched the moment this enemy dies, by whichever route gets there first.
+## `queue_free()` is deferred, so a dead enemy is still in the tree and still
+## processing for the rest of the frame - long enough to be killed a second
+## time. The level counts `killed` emissions to decide when the exit opens, so
+## a second one took two enemies off a one-enemy death and unsealed the door
+## with the room still occupied. This makes `killed` fire exactly once.
+var _dead := false
 var _dir := 1
 var _anim := ""
 var _anim_time := 0.0
@@ -421,11 +428,14 @@ static func _ballistic_dir(from: Vector2, to: Vector2, speed: float,
 # ------------------------------------------------------------------ damage ---
 
 func disintegrate(amount: float) -> void:
+	if _dead:
+		return
 	_health -= amount
 	_hurt_flash = 0.12
 	_pending_damage += amount
 	_update_health_bar()
 	if _health <= 0.0:
+		_dead = true
 		_flush_damage_number()
 		var fx := DebrisScene.instantiate()
 		get_parent().add_child(fx)
@@ -466,6 +476,9 @@ func _update_health_bar() -> void:
 ## Fell out of the level. No debris burst: nothing was disintegrated, the enemy
 ## just left the playfield.
 func _fall_out() -> void:
+	if _dead:
+		return
+	_dead = true
 	killed.emit()
 	queue_free()
 

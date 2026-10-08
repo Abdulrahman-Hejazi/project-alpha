@@ -93,6 +93,8 @@ func _navigation() -> void:
 	# Walk the whole chain by actually clearing each room and touching the door.
 	GameFlow.start_game()
 	await _settle()
+	# Carried across the whole chain by the checks below.
+	var expected_health := 100.0
 	for i in GameFlow.LEVELS.size():
 		var scene := get_tree().current_scene
 		_ok(scene.name == "Level0%d" % (i + 1),
@@ -105,6 +107,16 @@ func _navigation() -> void:
 			e.disintegrate(9999.0)
 		await _settle()
 		_ok(not door.locked, "level %d unlocks once cleared" % (i + 1))
+
+		# Health is the run's, not the level's, so a wound taken here has to
+		# still be there on the other side of the door. Take one on every level
+		# and the total should accumulate all the way to the end.
+		if i < GameFlow.LEVELS.size() - 1:
+			_ok(is_equal_approx(player.health, expected_health),
+				"level %d starts on the health level %d ended with (%.0f)"
+					% [i + 1, i, player.health])
+			player.take_damage(7.0)
+			expected_health = player.health
 
 		# Walk into the door for real, rather than calling next_level().
 		player.global_position = door.global_position + Vector2(-40, 0)
@@ -150,7 +162,9 @@ func _death_and_retry() -> void:
 	_ok(_scene_name() == "Level03", "Retry reloads the same level (%s)"
 		% _scene_name())
 	var p2: CharacterBody2D = get_tree().current_scene.get_node("Player")
-	_ok(p2.health == p2.max_health, "retry restores full health")
+	_ok(p2.health == p2.max_health,
+		"retry restores full health - a death is a fresh start, so the carried "
+		+ "health from the level chain must not follow you into it")
 	_ok(p2.energy == p2.max_energy, "retry restores full transmute energy")
 	_ok(get_tree().get_nodes_in_group("enemy").size() == 4,
 		"retry restores the encounter")
