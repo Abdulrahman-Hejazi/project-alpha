@@ -2,40 +2,37 @@
 
 ## Release
 
-- [ ] **Write the GitHub README for the public repo, with downloadable builds.**
+The repo now lives at `gitlab.com/Hejazi101/project-alpha-poc`, **private**, and
+`v0.1.0` has a Windows build attached. What is left here is the public-facing half.
+
+- [ ] **Write the front-page README for a public repo, with downloadable builds.**
       The current `README.md` is an engineering document — it explains how the
-      systems work and is aimed at someone editing the project. What the repo
-      front page needs is the other thing: what the game *is*, a look at it, and
-      a way to play it without installing Godot.
+      systems work and is aimed at someone editing the project. It now opens with
+      a Download section and Windows build instructions, which covers the
+      mechanics of getting a build, but not the pitch: what the game *is*, a look
+      at it, and why a stranger would try it.
 
       Wants:
-      - A short pitch and a screenshot or GIF above the fold. "One hand creates,
-        one hand unmakes" is the hook; the Create-a-platform and
-        Disintegrate-a-wall moments are what a GIF should show.
       - Controls, and the five-level structure in a sentence each.
-      - **Download links for the executables**, which is the main point:
-        - **Windows** — `.exe` (x86_64). Decide whether to ship the `.pck`
-          alongside or embed it in a single file.
-        - **Android** — `.apk`. Needs the touch question answered first: the game
-          is built around mouse aim snapped to 8 directions plus two hold-to-fire
-          hands, and none of that has a touch control scheme yet. That is design
-          work, not an export setting — see the touch item below.
-        - Attach both to a tagged GitHub Release rather than committing binaries,
-          and link the Release from the README.
-      - Build/run-from-source instructions, and a pointer to this file and
-        `game_design_doc.md` for anyone who wants the engineering detail.
-      - A licence, which the project does not currently have.
-
-      Prerequisites, none of which exist yet:
-      - **Export presets.** `export_presets.cfg` is not in the repo, so neither
-        platform can be exported yet. Godot's export templates have to be
-        installed to produce either build.
-      - **Android touch controls.** See above — an Android build is not playable
-        without them, so the `.apk` is gated on that, not on the export.
-      - **An app icon and name**, currently Godot defaults.
+      - A short pitch and a screenshot or GIF above the fold. "One hand creates,
+        one hand unmakes" is the hook — `devtools/qa_shots.tscn` already stages
+        and renders in-game moments, so the GIF frames can come from there.
+      - **An Android `.apk`.** Gated on the touch question, not on the export:
+        the game is built around mouse aim snapped to 8 directions plus two
+        hold-to-fire hands, and none of that has a touch scheme yet. Design work.
+      - **A licence**, which the project still does not have. Harmless while the
+        repo is private; it is the thing that has to be decided *before* it is
+        public, since "no licence" means nobody may legally use it.
+      - **An app icon and name.** `config/name` is still `"project alpha"` and
+        the icon is Godot's default `icon.svg`. The exe keeps the Godot icon
+        too — overriding it needs a `.ico` in `application/icon` plus `rcedit`
+        configured in the editor settings, which is not set up.
       - Decide whether the placeholder art ships. Everything in `assets/` is
         procedurally generated and labelled a placeholder; a public release is
         exactly where that reads as finished work rather than scaffolding.
+      - Whether to make the project public at all, or keep it private and hand
+        out links. The README's Download section notes that the current links
+        404 for anyone without access.
 
 ## Art
 

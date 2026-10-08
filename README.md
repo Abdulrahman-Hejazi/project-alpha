@@ -3,9 +3,76 @@
 2D side-view action RPG POC — see `game_design_doc.md` for the design, `TODO.md`
 for open work, and `assets/ASSETS.md` for the art pipeline.
 
+## Download
+
+**[⬇ Windows 64-bit — latest release][latest]** (zip, 38 MB)
+
+Unpack it and run `project-alpha.exe`. One file, no installer: the game data is
+embedded, so there is nothing to keep beside it. Progress is written to
+`%APPDATA%\Godot\app_userdata\project alpha\progress.cfg` and nothing is
+touched outside your user profile.
+
+Windows SmartScreen warns on first run because the executable is unsigned —
+*More info* → *Run anyway*. Signing is not set up and is not planned for the POC.
+
+The link resolves to whatever the newest tagged release is; [v0.1.0][v0.1.0] is
+the current one, built from `a4a6b06`. Release notes carry the `SHA256` of each
+asset. Builds are attached to releases rather than committed — there are no
+binaries in git history.
+
+> **Access note.** This project is private, so the download needs a GitLab
+> account with access to it. The links 404 for anyone else rather than
+> prompting to log in.
+
+[latest]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/permalink/latest
+[v0.1.0]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/v0.1.0
+
+## Run from source
+
 **Engine:** Godot 4.7. Open the folder in Godot and press F5 — you land on the main
 menu. **Start** runs the level sequence; **Sandbox** drops you straight into
 `scenes/test_level.tscn` to mess with the core loop. Esc returns to the menu.
+
+## Building a Windows release
+
+Two things are deliberately **not** in the repo, so a fresh clone cannot export
+until you supply them.
+
+**1. Export templates.** Godot ships the engine binaries the exporter stamps your
+game onto as a separate 1.2 GB download, keyed to the exact engine version. Either
+*Editor → Manage Export Templates → Download and Install*, or fetch only the
+Windows pieces into `%APPDATA%\Godot\export_templates\4.7.2.stable\`:
+`windows_release_x86_64.exe`, `windows_release_x86_64_console.exe` and
+`version.txt`, taken from `Godot_v4.7.2-stable_export_templates.tpz`.
+
+**2. `export_presets.cfg`**, which `.gitignore` excludes. Godot writes Android
+keystore passwords into that file in plaintext, and a leaked signing key is not
+something you can rotate quietly — so it stays out of history, at the cost of
+having to recreate it. Add a *Windows Desktop* preset in *Project → Export* with:
+
+| Setting | Value | Why |
+|---|---|---|
+| `binary_format/architecture` | `x86_64` | |
+| `binary_format/embed_pck` | **on** | one file to download instead of an exe plus a `.pck` that breaks the game if it goes missing |
+| `debug/export_console_wrapper` | off | the console window is noise for a player |
+| `exclude_filter` | `devtools/*, *.md, assets/tools/*, assets/preview_all.png` | the checks, the docs and the art generator are not part of the game |
+| `application/modify_resources` | on | writes the product name and description into the exe's metadata |
+
+Then export, from the project root:
+
+```
+godot --headless --path . --export-release "Windows Desktop" build/windows/project-alpha.exe
+```
+
+That produces a single ~105 MB executable; zipped for distribution it is ~38 MB.
+Ship it as a **release asset, not a commit** — a 105 MB binary in git history is
+permanent and unshrinkable:
+
+```
+glab release create v0.1.0 'build/windows/<name>.zip#Windows 64-bit' --name '...' -F notes.md
+```
+
+`/build/` is gitignored, so the output is never staged by accident.
 
 ## Controls
 
