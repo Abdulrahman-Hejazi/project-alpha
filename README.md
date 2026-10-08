@@ -1,3 +1,5 @@
+![project alpha](logo/logo.png)
+
 # project alpha
 
 2D side-view action RPG POC — see `game_design_doc.md` for the design, `TODO.md`
@@ -18,16 +20,16 @@ touched outside your user profile.
 Windows SmartScreen warns on first run because the executable is unsigned —
 *More info* → *Run anyway*. Signing is not set up and is not planned for the POC.
 
-The link resolves to whatever the newest tagged release is; [v0.1.0][v0.1.0] is
-the current one, built from `a4a6b06`. Release notes carry the `SHA256` of each
-asset. Builds are attached to releases rather than committed — there are no
-binaries in git history.
+The link resolves to whatever the newest tagged release is; [v0.1.1][v0.1.1] is
+the current one. Each release's notes carry the `SHA256` of its asset and the
+commit it was built from. Builds are attached to releases rather than committed
+— there are no binaries in git history.
 
 No GitLab account needed — the project is public and the release assets are
 served to anyone.
 
 [latest]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/permalink/latest
-[v0.1.0]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/v0.1.0
+[v0.1.1]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/v0.1.1
 
 ## Run from source
 
@@ -37,8 +39,8 @@ menu. **Start** runs the level sequence; **Sandbox** drops you straight into
 
 ## Building a Windows release
 
-Two things are deliberately **not** in the repo, so a fresh clone cannot export
-until you supply them.
+Three things are **not** in the repo, so a fresh clone cannot produce a correct
+build until you supply them.
 
 **1. Export templates.** Godot ships the engine binaries the exporter stamps your
 game onto as a separate 1.2 GB download, keyed to the exact engine version. Either
@@ -47,7 +49,15 @@ Windows pieces into `%APPDATA%\Godot\export_templates\4.7.2.stable\`:
 `windows_release_x86_64.exe`, `windows_release_x86_64_console.exe` and
 `version.txt`, taken from `Godot_v4.7.2-stable_export_templates.tpz`.
 
-**2. `export_presets.cfg`**, which `.gitignore` excludes. Godot writes Android
+**2. `rcedit`**, a small tool Godot shells out to in order to write an icon and
+version metadata into a Windows executable. Godot does **not** ship it. Without
+it the export still succeeds and silently produces a binary carrying the Godot
+robot icon and no product name — which is exactly what v0.1.0 shipped. Download
+`rcedit-x64.exe` from [electron/rcedit](https://github.com/electron/rcedit/releases)
+and point *Editor Settings → Export → Windows → Rcedit* at it, which writes
+`export/windows/rcedit` into `editor_settings-4.7.tres`.
+
+**3. `export_presets.cfg`**, which `.gitignore` excludes. Godot writes Android
 keystore passwords into that file in plaintext, and a leaked signing key is not
 something you can rotate quietly — so it stays out of history, at the cost of
 having to recreate it. Add a *Windows Desktop* preset in *Project → Export* with:
@@ -58,7 +68,8 @@ having to recreate it. Add a *Windows Desktop* preset in *Project → Export* wi
 | `binary_format/embed_pck` | **on** | one file to download instead of an exe plus a `.pck` that breaks the game if it goes missing |
 | `debug/export_console_wrapper` | off | the console window is noise for a player |
 | `exclude_filter` | `devtools/*, *.md, assets/tools/*, assets/preview_all.png` | the checks, the docs and the art generator are not part of the game |
-| `application/modify_resources` | on | writes the product name and description into the exe's metadata |
+| `application/modify_resources` | on | writes the product name and description into the exe's metadata — **needs `rcedit`**, and does nothing without it |
+| `application/icon` | `res://logo/icon.ico` | the exe icon; also needs `rcedit` |
 
 Then export, from the project root:
 
