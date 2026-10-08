@@ -11,6 +11,11 @@ const DEATH := "res://scenes/death_screen.tscn"
 const LEVEL_SELECT := "res://scenes/level_select.tscn"
 const SAVE_PATH := "user://progress.cfg"
 
+## `current` for the sandbox. It is a real place you can die in, but it is not a
+## level, so it needs an identity of its own: clamping it to 0 made the death
+## screen call it level 1 and sent Retry into the tutorial.
+const SANDBOX_INDEX := -2
+
 const LEVELS: Array[String] = [
 	"res://scenes/levels/level_01.tscn",
 	"res://scenes/levels/level_02.tscn",
@@ -83,7 +88,7 @@ func to_level_select() -> void:
 
 
 func open_sandbox() -> void:
-	current = -1
+	current = SANDBOX_INDEX
 	_go(SANDBOX)
 
 
@@ -91,7 +96,7 @@ func open_sandbox() -> void:
 ## death screen offers a retry, so dying costs you the level rather than the
 ## session. There are no checkpoints - a level is the unit you replay.
 func player_died(cause := "fall") -> void:
-	died_on = maxi(current, 0)
+	died_on = current if current == SANDBOX_INDEX else maxi(current, 0)
 	died_cause = cause
 	current = -1
 	_go(DEATH)
@@ -99,10 +104,15 @@ func player_died(cause := "fall") -> void:
 
 ## Replay the level that just killed the player.
 func retry_level() -> void:
+	if died_on == SANDBOX_INDEX:
+		open_sandbox()
+		return
 	start_level(died_on)
 
 
 func level_name(index: int) -> String:
+	if index == SANDBOX_INDEX:
+		return "the Sandbox"
 	if index < 0 or index >= LEVEL_TITLES.size():
 		return "Level %d" % (index + 1)
 	return "Level %d - %s" % [index + 1, LEVEL_TITLES[index]]

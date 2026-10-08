@@ -36,6 +36,27 @@ func _ready() -> void:
 func set_locked(value: bool) -> void:
 	locked = value
 	_refresh()
+	if not locked:
+		# `body_entered` only fires on a crossing, so a door that unlocks with the
+		# player already standing in it would sit open and inert until they
+		# stepped out and walked back in. Enemies patrol onto the door tile -
+		# level 2's GunnerFar starts two tiles away and walks onto it - so
+		# clearing the room from inside the doorway is the likely case, not an
+		# edge one.
+		#
+		# Deferred: overlap data is only valid after a physics step, and the
+		# unlock can arrive mid-callback while the tree is still processing.
+		_admit_whoever_is_already_here.call_deferred()
+
+
+## Re-check the doorway after an unlock, for the player who never had to enter.
+func _admit_whoever_is_already_here() -> void:
+	if _used or locked or not is_inside_tree():
+		return
+	for body in get_overlapping_bodies():
+		if body.is_in_group("player"):
+			_on_body_entered(body)
+			return
 
 
 func _set_remaining(value: int) -> void:

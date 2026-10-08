@@ -155,16 +155,25 @@ func _death_and_retry() -> void:
 	_ok(get_tree().get_nodes_in_group("enemy").size() == 4,
 		"retry restores the encounter")
 
-	# Dying outside a numbered level.
+	# Dying outside a numbered level. This was a NOTE while player_died clamped
+	# `current` to 0 and the sandbox was reported and retried as level 1. The
+	# sandbox owns its identity now, so both halves are rules.
 	GameFlow.open_sandbox()
 	await _settle()
 	var p3: CharacterBody2D = get_tree().current_scene.get_node("Player")
 	p3.die("fall")
 	await _settle()
 	var where2: Label = get_tree().current_scene.get_node("Panel/Where")
-	_note("dying in the Sandbox reports '%s' - GameFlow.player_died clamps "
-		% where2.text + "current (-1) to 0, so the death screen names level 1 "
-		+ "and Retry would load level 1 instead of the sandbox")
+	_ok(where2.text.to_lower().contains("sandbox"),
+		"a sandbox death names the sandbox, not level 1: '%s'" % where2.text)
+
+	get_tree().current_scene.get_node("Panel/Buttons/Retry").pressed.emit()
+	await _settle()
+	_ok(_scene_name() == "Sandbox",
+		"Retry after a sandbox death returns to the sandbox (%s)" % _scene_name())
+	var p4: CharacterBody2D = get_tree().current_scene.get_node("Player")
+	p4.die("fall")
+	await _settle()
 
 	get_tree().current_scene.get_node("Panel/Buttons/Menu").pressed.emit()
 	await _settle()

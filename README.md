@@ -147,8 +147,16 @@ squadmate is standing in; with no clear angle it closes the distance instead.
 
 That last part is about how the fight reads, not about damage: `projectile.tscn`
 has `collision_mask = 11` (terrain, player, landed blocks), so an enemy shot has
-never been able to hurt another enemy — it passed harmlessly through. Two known
-gaps in these checks are recorded under *Bugs found in testing* in `TODO.md`.
+never been able to hurt another enemy — it passed harmlessly through.
+
+Both checks had a gap that testing found and `TODO.md` records under *Done*. The
+ray used to read *clear* through a wall the enemy was touching, because Godot's
+`intersect_ray` ignores a collider the ray starts inside and the muzzle sits 10px
+in front of the body; the query now sets `hit_from_inside`. Melee contact range
+used to drop the Y axis, making it an infinitely tall column rather than a circle,
+so an enemy hit you through the block you were standing on — exactly the cover
+level 1 teaches you to build. Both have live reproductions in
+`devtools/qa_probes.tscn`, which report CLEAR.
 
 **Cover.** With `takes_cover` on, a ranged enemy hurt below `cover_health_ratio`
 steps out of the firing line while its attack recharges, then re-emerges. This is

@@ -221,7 +221,10 @@ func _physics_process(delta: float) -> void:
 		var gap := absf(to_player.x)
 		if attack_style == AttackStyle.RANGED:
 			_ranged_step(player, gap)
-		elif gap <= attack_range:
+		# Contact range is a circle, not a column. Measuring only the horizontal
+		# gap gave melee an infinitely tall reach: it hit a player standing on a
+		# block step through the floor they were on, and a jump never escaped one.
+		elif to_player.length() <= attack_range:
 			velocity.x = 0.0
 			_try_attack(player)
 		else:
@@ -266,6 +269,12 @@ func _muzzle() -> Vector2:
 func _clear_line(from: Vector2, to: Vector2, mask: int) -> bool:
 	var query := PhysicsRayQueryParameters2D.create(from, to, mask, [get_rid()])
 	query.collide_with_areas = false
+	# Without this a ray that starts *inside* a collider reports no hit at all.
+	# The muzzle sits 10px in front of the body, so a block created directly
+	# ahead swallowed the ray origin and the enemy read a clear shot through the
+	# wall it was touching. Self is still excluded by RID, so an enemy never
+	# counts as its own cover.
+	query.hit_from_inside = true
 	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 

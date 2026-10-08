@@ -9,10 +9,15 @@ extends Node
 ## melee-reach map in particular is what turned "cover seems unreliable" into an
 ## exact statement of when it fails.
 
-## Probes that call GameFlow navigation defer a real scene change, which frees
-## this node (it *is* the current scene). Those run last, and nothing may follow
-## them.
+## Probes that trigger GameFlow navigation defer a real scene change, which frees
+## the current scene - and this node *is* the current scene, so the awaits after
+## it would never resume and the run would hang. Giving up the `current_scene`
+## claim leaves us an ordinary child of the tree root, like an autoload: scene
+## changes then come and go around the harness instead of deleting it, and no
+## probe has to be kept last.
 func _ready() -> void:
+	get_tree().current_scene = null
+
 	await _probe_melee_vertical_reach()
 	await _probe_standing_in_a_sealed_door()
 	await _probe_friendly_fire_reality()
@@ -22,7 +27,7 @@ func _ready() -> void:
 	await _map_melee_reach()
 	await _block_on_own_head()
 	await _draw_order()
-	await _probe_sandbox_death_identity()   # navigates; must stay last
+	await _probe_sandbox_death_identity()   # navigates, harmlessly now
 	get_tree().quit()
 
 
@@ -40,6 +45,20 @@ func _open(path: String, frames := 6) -> Node:
 
 func _close(level: Node) -> void:
 	level.queue_free()
+	await get_tree().process_frame
+
+
+## A probe that legitimately triggers GameFlow navigation leaves a whole level
+## loaded behind it, and now that the harness survives the scene change that
+## level would outlive the probe. Left in the tree it poisons everything after
+## it - a second node in the "player" group is enough to make an enemy chase the
+## wrong player - so drop it before moving on.
+func _discard_navigation() -> void:
+	await get_tree().process_frame   # let the deferred change_scene land
+	var landed: Node = get_tree().current_scene
+	if landed:
+		landed.free()
+	get_tree().current_scene = null
 	await get_tree().process_frame
 
 
@@ -86,19 +105,22 @@ func _probe_standing_in_a_sealed_door() -> void:
 		"door unlocked but did not fire while the player was already inside it")
 	GameFlow.current = before
 	await _close(lv)
+	await _discard_navigation()
 
 
-# 3. player_died() clamps `current` (-1 outside a level) to 0. Dying in the
-#    Sandbox should therefore be reported and retried as level 1.
+# 3. player_died() used to clamp `current` (negative outside a level) to 0, so
+#    dying in the Sandbox was reported and retried as level 1. The sandbox now
+#    carries its own index; this asserts it is not folded back into level 1.
 func _probe_sandbox_death_identity() -> void:
 	print("\n== dying in the Sandbox")
 	var before: int = GameFlow.current
-	GameFlow.current = -1  # what open_sandbox() leaves behind
+	GameFlow.current = GameFlow.SANDBOX_INDEX  # what open_sandbox() leaves behind
 	GameFlow.player_died("fall")
 	var named := GameFlow.level_name(GameFlow.died_on)
 	_say(GameFlow.died_on == 0,
 		"death in the sandbox is reported as '%s', and Retry would load it" % named)
 	GameFlow.current = before
+	await _discard_navigation()
 
 
 # 5. The line-of-fire fix is described as stopping enemies shooting each other.
@@ -136,12 +158,16 @@ func _probe_cover_actually_covers() -> void:
 	var enemy: Enemy = lv.get_node("HumanMelee")
 	var player: CharacterBody2D = lv.get_node("Player")
 	var floor_y: float = enemy.global_position.y
+	# Fix the column up front. The enemy patrols while the blocks go in, so
+	# re-reading its position between placements scattered the "tower" sideways:
+	# the two blocks ended up side by side 70px from where the enemy finished,
+	# and the probe was really measuring a player with nothing above them.
+	var col: float = enemy.global_position.x
 
 	# Two blocks stacked in the enemy's own column, player on top of them.
 	for cell in [1, 2]:
 		var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
-		b.global_position = Vector2(enemy.global_position.x,
-			floor_y - float(cell) * 16.0 + 8.0)
+		b.global_position = Vector2(col, floor_y - float(cell) * 16.0 + 8.0)
 		lv.add_child(b)
 		await get_tree().physics_frame
 		b.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
@@ -150,17 +176,23 @@ func _probe_cover_actually_covers() -> void:
 		b.landed = true
 	await get_tree().physics_frame
 
-	player.global_position = Vector2(enemy.global_position.x, floor_y - 32.0)
+	player.global_position = Vector2(col, floor_y - 32.0)
 	player.set_physics_process(false)
 	var before: float = player.health
 	for i in 240:
+		# Hold the enemy at the foot of the tower: the question is whether the
+		# blocks stop it, not whether it happens to wander off.
+		enemy.global_position = Vector2(col, floor_y)
 		await get_tree().physics_frame
 	var took: float = before - player.health
 	_say(took > 0.0,
 		"player on a 2-block tower directly above a melee enemy took %.0f damage "
 		% took + "through the blocks")
 	_say(enemy._can_see(player),
-		"the enemy still reports line of sight through the block column")
+		"the enemy still reports line of sight through the block column "
+		+ "(after 4s of free movement it sits %+.0f,%+.0f from the player)"
+			% [enemy.global_position.x - player.global_position.x,
+				enemy.global_position.y - player.global_position.y])
 	await _close(lv)
 
 
@@ -233,8 +265,8 @@ func _probe_cover_adjacent_vs_buried() -> void:
 
 func _map_melee_reach() -> void:
 	print("\n== melee reach vs a player standing on a block step")
-	print("   attack_range=22px. The range check drops the Y axis entirely, so")
-	print("   line of sight is the only thing standing between the two.")
+	print("   attack_range=22px, measured as a true distance, so the in-range")
+	print("   column below is the old horizontal-only test kept for comparison.")
 	print("   height  dx      sight   in-range   damage over 2s")
 	for probe in [[1, 0], [1, 8], [1, 16], [1, 20], [1, 24], [2, 0], [2, 16],
 			[2, 20], [2, 24], [3, 0], [3, 16], [3, 20], [0, 16]]:
