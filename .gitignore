@@ -1,3 +1,7 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Export presets — the Android preset stores the keystore path and signing
+# passwords, so this must never be committed. See TODO.md, Release.
+/export_presets.cfg
