@@ -315,21 +315,28 @@ func _map_melee_reach() -> void:
 
 
 func _block_on_own_head() -> void:
-	print("\n== dropping a created block into the cell you are standing in")
+	print("
+== dropping a created block into the cell you are standing in")
 	var lv: Node = load("res://scenes/levels/level_01.tscn").instantiate()
 	add_child(lv)
 	for i in 6:
 		await get_tree().physics_frame
 	var player: CharacterBody2D = lv.get_node("Player")
-	var start := Vector2(18 * 16 + 8, 11 * 16)
+
+	# Open floor, deliberately. The first version of this probe stood the player
+	# at x=296, which is 19px from a wall - so once the block shoved them 13px
+	# clear they had 6px of run left, and the probe called that "pinned". Give
+	# them room, or this measures the wall instead of the block.
+	var start := Vector2(100.0, 11 * 16)
 	player.global_position = start
 	for i in 10:
 		await get_tree().physics_frame
+	var cell := player.global_position
 
 	# Spawn a block squarely on the player and freeze it there, which is what a
 	# straight-down throw at your own feet resolves to after the grid snap.
 	var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
-	b.global_position = player.global_position + Vector2(0, -8)
+	b.global_position = cell + Vector2(0, -8)
 	lv.add_child(b)
 	for i in 2:
 		await get_tree().physics_frame
@@ -337,30 +344,48 @@ func _block_on_own_head() -> void:
 	b.freeze = true
 	b.collision_layer = 8
 	b.landed = true
-	b.global_position = (b.global_position - Vector2(8, 8)).snapped(Vector2(16, 16)) \
-		+ Vector2(8, 8)
+	b.global_position = (b.global_position - Vector2(8, 8)).snapped(Vector2(16, 16)) 		+ Vector2(8, 8)
 	for i in 10:
 		await get_tree().physics_frame
 
-	var overlapping: bool = absf(b.global_position.x - player.global_position.x) < 13.0 \
-		and absf(b.global_position.y - 10.0 - player.global_position.y) < 18.0
-	_say(overlapping, "player and a landed block occupy the same space")
+	# The precondition is that the block really did land on the cell the player
+	# was standing in - measured against where they *were*, not where they are.
+	# Physics ejects them sideways the moment it lands, so comparing against
+	# their current position tests the ejection and calls a successful stage a
+	# failure (the old check missed by 0.07px and printed the wrong verdict).
+	# Within half a tile, i.e. the block's 16px cell still contains the spot the
+	# player was standing on. It will not be a 0px match: blocks snap to the
+	# 16px grid and the player does not, so a few px of offset is the snap doing
+	# its job, not a miss.
+	var landed_on_player: bool = absf(b.global_position.x - cell.x) < 8.0
+	print("     block landed %.0fpx from the cell the player occupied; they were "
+		% absf(b.global_position.x - cell.x)
+		+ "pushed %.0fpx clear of it" % absf(player.global_position.x - cell.x))
+	if not landed_on_player:
+		_say(true, "STAGING FAILED - the block missed the player's cell entirely")
+		lv.queue_free()
+		await get_tree().process_frame
+		return
 
-	# Can they walk out of it?
+	# Can they walk out of it? A block in your cell displaces you; the question
+	# is whether it *holds* you. Anything short of a clear run is the defect.
 	Input.action_press("move_right")
 	var before: float = player.global_position.x
 	for i in 90:
 		await get_tree().physics_frame
 	Input.action_release("move_right")
 	var moved: float = player.global_position.x - before
-	_say(moved < 8.0, "player moved only %.0fpx in 1.5s of holding right" % moved)
+	_say(moved < 32.0,
+		"player moved only %.0fpx in 1.5s of holding right - a block in your "
+		% moved + "own cell holds you there")
 
-	# And can they beam their way out?
-	var still_there := is_instance_valid(b)
-	if still_there:
-		b.disintegrate(9999.0)
-		await get_tree().physics_frame
-	_say(false, "the block is destructible, so Disintegrate is always an escape")
+	# And can they beam their way out regardless? Disintegrate costs no energy
+	# (player.gd spends only on Create), so this is the guaranteed escape.
+	b.disintegrate(9999.0)
+	await get_tree().physics_frame
+	_say(is_instance_valid(b),
+		"the block survived a full-power Disintegrate, so beaming out is not a "
+		+ "guaranteed escape")
 
 	lv.queue_free()
 	await get_tree().process_frame
@@ -379,8 +404,13 @@ func _draw_order() -> void:
 	print("     player z_index=%d, child index=%d" % [player.z_index,
 		player.get_index()])
 	print("     block  z_index=%d, child index=%d" % [b.z_index, b.get_index()])
-	_say(b.get_index() > player.get_index() and b.z_index <= player.z_index,
-		"blocks are added after the player with the same z_index, so a block "
-		+ "sharing the player's cell draws over them")
+	# Later child index means drawn later, so a block added after the player wins
+	# any overlap - unless z_index breaks the tie first. The comparison has to be
+	# `>=`: the block only draws over the player while its z_index is no *lower*
+	# than theirs. (Written `<=` originally, which was true only because both
+	# sat at 0 and would have stayed REPRO after the fix.)
+	_say(b.get_index() > player.get_index() and b.z_index >= player.z_index,
+		"blocks are added after the player and do not sit below them in "
+		+ "z_index, so a block sharing the player's cell draws over them")
 	lv.queue_free()
 	await get_tree().process_frame

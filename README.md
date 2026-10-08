@@ -222,10 +222,17 @@ non-zero on failure, as does `check_project.tscn`.
 
 `qa_probes.tscn` is the other half: one live reproduction per entry in TODO.md's
 *Bugs found in testing*, printing REPRO while a defect is present and CLEAR once it
-is gone. It always exits zero — it reports, it does not gate.
+is gone. It always exits zero — it reports, it does not gate. Every probe currently
+prints CLEAR, so the set now works as a regression guard rather than a bug list:
+a REPRO appearing in it is news.
+
+Read a CLEAR with one eye open. Three times in this pass a probe was wrong rather
+than the game — twice reporting a false CLEAR, once inventing a defect outright —
+so a probe that changes verdict deserves a look at its staging before its subject.
 
 `qa_shots.tscn` stages specific in-game moments and writes a PNG of each, so the
-visual side of a pass gets looked at rather than assumed:
+visual side of a pass gets looked at rather than assumed. It needs a real
+renderer, so run it *without* `--headless`:
 
 ```
 godot --path . devtools/qa_shots.tscn -- <outdir>

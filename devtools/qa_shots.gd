@@ -12,6 +12,7 @@ func _ready() -> void:
 	await _sealed_door()
 	await _combat()
 	await _tower()
+	await _block_on_player()
 	get_tree().quit()
 
 
@@ -76,3 +77,27 @@ func _tower() -> void:
 		b.collision_layer = 8
 		b.landed = true
 	await _snap("qa_tower")
+
+
+# A block landed in the player's own cell: the P3 draw-order fix, which is
+# entirely a visual claim and so is worth a pixel rather than an assertion. The
+# player carries z_index = 1, so they should read as standing *in front of* the
+# block even though the block is added to the level after them.
+func _block_on_player() -> void:
+	var lv := await _stage("res://scenes/levels/level_01.tscn")
+	var player: CharacterBody2D = lv.get_node("Player")
+	player.global_position = Vector2(18 * 16 + 8, 11 * 16)
+	for i in 10:
+		await get_tree().physics_frame
+	player.set_physics_process(false)
+
+	var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+	b.global_position = player.global_position + Vector2(0, -8)
+	lv.add_child(b)
+	await get_tree().physics_frame
+	b.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+	b.freeze = true
+	b.collision_layer = 8
+	b.landed = true
+	b.global_position = (b.global_position - Vector2(8, 8)).snapped(Vector2(16, 16)) 		+ Vector2(8, 8)
+	await _snap("qa_block_on_player")

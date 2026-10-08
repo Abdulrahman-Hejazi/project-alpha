@@ -61,25 +61,23 @@ From a QA pass on `35e8f32` (2026-09-08). Every entry has a live reproduction in
 `devtools/qa_probes.tscn`, which prints REPRO while the defect is present and
 CLEAR once it is gone — fix one and re-run to confirm, rather than re-deriving it.
 
-The four P1/P2 defects were fixed on 2026-10-05 and all four now report CLEAR;
-they are written up in Done below. What is left:
-
-- [ ] **P3 — Created blocks draw over the player.** Blocks are added to the level
-      after the `Player` node at the same `z_index` (player child index 2, blocks
-      from 8 up), so a block sharing the player's cell renders on top of them and
-      the player disappears behind it.
-
-      Not a trap: blocks are always destructible, so Disintegrate is a guaranteed
-      escape and no soft-lock exists. Fix by giving the player a higher `z_index`.
-
-      Still REPRO, along with its companion reading in `_block_on_own_head`: a
-      player sharing a cell with a landed block moves only 6px in 1.5s of holding
-      a direction. Both are the same unfixed issue seen from two angles.
+Every defect this pass found is fixed. `qa_probes.tscn` runs clean — no REPRO
+anywhere — and the write-ups are in Done below. One entry was withdrawn rather
+than fixed: the "block pins you in your own cell" defect never existed, and the
+probe that reported it was measuring a wall. That is in Done too.
 
 
 ## Observations from testing
 
 Not defects — behaviour that works as coded and wants a decision.
+
+- [ ] **A block landed in your own cell shoves you sideways out of it.** Throwing
+      a block straight down at your feet snaps it onto the cell you occupy, and
+      physics ejects you about 17px clear the moment it freezes. You keep full
+      control — you are displaced, not held — and Disintegrate costs no energy
+      (`player.gd` spends only on Create, `_spend`), so the block is removable
+      too. Recorded because the shove is a visible teleport rather than a push,
+      which is a polish question for a playtest, not a correctness one.
 
 - [ ] **Every room is completely passive until you walk into it.** Standing at the
       entrance of all five levels: 90 seconds, zero damage, full health. Enemies
@@ -190,6 +188,62 @@ changes themselves.
         sits 10px in front of the body, so a block directly ahead swallowed the
         ray origin. `_clear_line()` now sets `hit_from_inside = true`; self is
         still excluded by RID, so an enemy never counts as its own cover.
+
+- [x] **P3 — created blocks drew over the player** (2026-10-08). Everything in the
+      world sat at `z_index = 0`, so overlaps were settled by child order alone,
+      and blocks are added to the level after the `Player` node (player at child
+      index 2, blocks from 8 up). A block sharing the player's cell therefore
+      drew on top and the player vanished behind it. `player.tscn` now carries
+      `z_index = 1`, which puts them above the blocks, the enemies and the
+      terrain while leaving damage numbers (`z_index = 100`) on top. Every level
+      and the sandbox instance that one scene, so the single line covers all six.
+
+      Confirmed in pixels, not just in the z-order: `qa_shots.tscn` gained a
+      `qa_block_on_player` staging for it. Shot with the old `z_index = 0` the
+      block swallows the player and only their head clears the top edge; shot
+      with the fix the player stands fully in front of it. The shot is worth
+      keeping because the claim is entirely visual — the probe can only check
+      the numbers that decide the draw, never the draw itself.
+
+      The probe's own assertion was inverted and had to be fixed with it: it read
+      `b.z_index <= player.z_index`, which was true only because both sat at 0.
+      The defect needs `>=` — a block draws over the player while its `z_index` is
+      no *lower* than theirs — so as written it would have gone on printing REPRO
+      after the fix landed.
+
+- [x] **Withdrawn: "a block in your own cell pins you"** (2026-10-08). Not a
+      defect — the probe was measuring a wall. `_block_on_own_head` stood the
+      player at x=296 in level 1, which is 19px from a wall; the block then
+      ejected them 13px sideways, leaving 6px of run, and the probe reported
+      "moved only 6px in 1.5s" as a pin.
+
+      Running the same stage with and without the block settles it. The player
+      ends at the identical x in both cases, because what stops them is the wall:
+
+      ```
+      start   no block            with block
+      x=100   moved 87px -> 187   moved 70px -> 187
+      x=150   moved 37px -> 187   moved 22px -> 187
+      x=296   moved 19px -> 315   moved  6px -> 315
+      ```
+
+      A block in your cell displaces you and never holds you. The probe now
+      stands on open floor and asserts the run is clear (70px), and the
+      "destructible, so Disintegrate is an escape" line — which was hardcoded
+      `_say(false, ...)` and so printed CLEAR whatever happened — actually beams
+      the block now and checks it died.
+
+      Its precondition was wrong in both directions, which is why the bad reading
+      survived. It compared the block against the player's *current* position,
+      but physics ejects them the instant the block freezes, so it was testing
+      the ejection; it missed by 0.07px against a 13.0 tolerance and printed
+      "CLEAR — player and a landed block occupy the same space", i.e. reported a
+      successful stage as a failed one while the assertion below it ran anyway.
+      It now compares against where the player *was*, within half a tile, since
+      blocks snap to the 16px grid and the player does not.
+
+      Third harness bug of the pass, and the same shape as the other two: the
+      probe did not fail, it lied.
 
 - [x] **Two defects in the QA harness itself**, found while confirming the fixes
       above — worth knowing about, because both made a probe lie rather than fail.
