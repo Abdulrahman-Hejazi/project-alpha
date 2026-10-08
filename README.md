@@ -15,7 +15,7 @@ menu. **Start** runs the level sequence; **Sandbox** drops you straight into
 | Space, W, or ↑ | Jump |
 | **Mouse** | Aim — snapped to the 8 directions the art supports |
 | Left mouse (or J) | **Create** — throws a block that freezes into permanent terrain on impact |
-| Right mouse (or K) | **Disintegrate** — continuous beam while held; destroys blocks and anything with `disintegrate()` |
+| Right mouse (or K) | **Disintegrate** — continuous beam while held; destroys blocks and enemies. Not incoming shots — those are blocked or dodged |
 
 Dying ends the run: falling out of the level or dropping to zero health shows the
 death screen, which offers **Retry level** or **Back to menu**. There is no
@@ -95,7 +95,7 @@ is crossable and a shelf more than two tiles up is not.
 | # | Name | Teaches |
 |---|---|---|
 | 1 | Tutorial | Create as a platform. The exit shelf is out of jump range and reachable off two stacked blocks (asserted in `devtools/test_gameplay.gd`) |
-| 2 | Gunners | Disintegrate as the answer to incoming fire, plus one shooter on an unreachable shelf |
+| 2 | Gunners | cover as the answer to incoming fire — Create a wall or use the terrain, since the beam cannot erase a shot — plus one shooter on an unreachable shelf |
 | 3 | Mixed Squad | both hands at once — melee closing while gunners hold the high ground |
 | 4 | First Mage | a fire mage's three-round bursts down a corridor of pillars |
 | 5 | Boss | the combined encounter: an earth mage (`is_boss`) whose lobbed shot arcs *over* cover, plus a wind mage, a water mage, and two humans |
@@ -158,6 +158,16 @@ so an enemy hit you through the block you were standing on — exactly the cover
 level 1 teaches you to build. Both have live reproductions in
 `devtools/qa_probes.tscn`, which report CLEAR.
 
+**The beam reaches bodies in contact with you.** Its cast starts `CONTACT_REACH`
+(16px) *behind* the hand rather than at it. Nothing stops an enemy standing
+inside the player — the player's collision mask excludes the enemy layer, so the
+two walk through each other — and a cast that began 10px in front swept straight
+past a body in the player's own cell. An enemy that closed to contact was
+unhittable at exactly the moment it was most dangerous. The cast is lengthened to
+match, so forward reach is unchanged, and anything found behind the hand that
+cannot be disintegrated (a wall at your back) is skipped rather than becoming the
+target.
+
 **Cover.** With `takes_cover` on, a ranged enemy hurt below `cover_health_ratio`
 steps out of the firing line while its attack recharges, then re-emerges. This is
 opportunistic — it backs away and takes whatever the terrain gives it. It does not
@@ -170,11 +180,18 @@ despawns any that leave the playfield anyway.
 ## Projectiles
 
 `scenes/projectile.tscn` is an `Area2D` that dies on any solid contact. That
-fragility is the point — it's what makes the design doc's two counters work:
+fragility is what makes the answer to incoming fire a *terrain* problem:
 
 - **Create a wall** in the line of fire and it eats the shot.
-- **Disintegrate** it out of the air; shots are in the `destructible` group, and
-  the beam's cast includes their layer with `collide_with_areas` on.
+- **Move** — take the shot on a pillar, a ledge or a block you threw earlier.
+
+**The beam does not shoot incoming fire out of the air.** It used to: shots sat in
+the `destructible` group and the beam's cast included their layer. Deleting the
+attack was strictly better than avoiding it, so every ranged fight collapsed into
+holding the right mouse button at the shooter, and Create — the hand the levels
+are built to teach — had nothing to do. A shot is now blocked or dodged, never
+erased: `BeamCast.collision_mask` drops the projectile layer (109 → 45) and
+`Projectile` is no longer `destructible`.
 
 Facing snaps to right angles only. A free rotation resamples an 8px sprite into
 mush; diagonal shots keep their travel direction, just not a tilted sprite.
@@ -222,9 +239,9 @@ non-zero on failure, as does `check_project.tscn`.
 
 `qa_probes.tscn` is the other half: one live reproduction per entry in TODO.md's
 *Bugs found in testing*, printing REPRO while a defect is present and CLEAR once it
-is gone. It always exits zero — it reports, it does not gate. Every probe currently
-prints CLEAR, so the set now works as a regression guard rather than a bug list:
-a REPRO appearing in it is news.
+is gone. It always exits zero — it reports, it does not gate. It currently prints
+three REPRO, one per open entry in that list; everything else is CLEAR and stands
+as a regression guard, so a CLEAR turning back into a REPRO is news.
 
 Read a CLEAR with one eye open. Three times in this pass a probe was wrong rather
 than the game — twice reporting a false CLEAR, once inventing a defect outright —

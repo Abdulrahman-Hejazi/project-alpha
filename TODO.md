@@ -1,5 +1,42 @@
 # project-alpha — TODO
 
+## Release
+
+- [ ] **Write the GitHub README for the public repo, with downloadable builds.**
+      The current `README.md` is an engineering document — it explains how the
+      systems work and is aimed at someone editing the project. What the repo
+      front page needs is the other thing: what the game *is*, a look at it, and
+      a way to play it without installing Godot.
+
+      Wants:
+      - A short pitch and a screenshot or GIF above the fold. "One hand creates,
+        one hand unmakes" is the hook; the Create-a-platform and
+        Disintegrate-a-wall moments are what a GIF should show.
+      - Controls, and the five-level structure in a sentence each.
+      - **Download links for the executables**, which is the main point:
+        - **Windows** — `.exe` (x86_64). Decide whether to ship the `.pck`
+          alongside or embed it in a single file.
+        - **Android** — `.apk`. Needs the touch question answered first: the game
+          is built around mouse aim snapped to 8 directions plus two hold-to-fire
+          hands, and none of that has a touch control scheme yet. That is design
+          work, not an export setting — see the touch item below.
+        - Attach both to a tagged GitHub Release rather than committing binaries,
+          and link the Release from the README.
+      - Build/run-from-source instructions, and a pointer to this file and
+        `game_design_doc.md` for anyone who wants the engineering detail.
+      - A licence, which the project does not currently have.
+
+      Prerequisites, none of which exist yet:
+      - **Export presets.** `export_presets.cfg` is not in the repo, so neither
+        platform can be exported yet. Godot's export templates have to be
+        installed to produce either build.
+      - **Android touch controls.** See above — an Android build is not playable
+        without them, so the `.apk` is gated on that, not on the export.
+      - **An app icon and name**, currently Godot defaults.
+      - Decide whether the placeholder art ships. Everything in `assets/` is
+        procedurally generated and labelled a placeholder; a public release is
+        exactly where that reads as finished work rather than scaffolding.
+
 ## Art
 
 - [ ] **Replace the placeholder sprites with real pixel art.**
@@ -61,15 +98,98 @@ From a QA pass on `35e8f32` (2026-09-08). Every entry has a live reproduction in
 `devtools/qa_probes.tscn`, which prints REPRO while the defect is present and
 CLEAR once it is gone — fix one and re-run to confirm, rather than re-deriving it.
 
-Every defect this pass found is fixed. `qa_probes.tscn` runs clean — no REPRO
+Every defect from that pass is fixed. `qa_probes.tscn` runs clean — no REPRO
 anywhere — and the write-ups are in Done below. One entry was withdrawn rather
 than fixed: the "block pins you in your own cell" defect never existed, and the
 probe that reported it was measuring a wall. That is in Done too.
+
+A second pass on `4c2b6b4` (2026-10-08) found three more, none of which the
+existing suites cover. All three are about state the player cannot see going
+wrong, which is why they survived a green suite.
+
+- [ ] **P1 — The exit can unlock with enemies still alive.** `Enemy.disintegrate()`
+      has no guard once `_health` is already at or below zero, and `queue_free()`
+      is deferred, so one enemy can emit `killed` twice. `Level._on_enemy_down()`
+      counts emissions, not bodies, so `_live_enemies` drops by two for one death
+      — and at zero the door opens.
+
+      This defeats the entire reason doors are gated. Reproduction, in level 3:
+
+      ```
+      route                 result
+      beamed only           4 -> 3 alive, hint "3 left"   correct
+      fell out only         4 -> 3 alive, hint "3 left"   correct
+      beamed AND falls out  4 -> 3 alive, hint "2 left"   counted twice
+      ```
+
+      Then clearing the rest: the exit unlocked with **one enemy still alive and
+      fighting**. The hint over the door shows the slip before it matters, which
+      is the tell to watch for.
+
+      Reachable because the beam and the kill plane can both finish the same
+      enemy: an enemy on a created block over level 3's pit, beamed as the block
+      goes and again as it falls, is the ordinary case. `_fall_out()` and
+      `disintegrate()` each emit `killed` unconditionally.
+
+      Fix: give `Enemy` the `_dead` latch `Player` already has, and emit `killed`
+      exactly once. Counting live bodies rather than signals would also work and
+      is harder to get wrong.
+
+- [ ] **P2 — Dying in the same frame you reach the exit loses the run.**
+      `GameFlow` has no latch for "a transition is already pending": `_go()` just
+      queues `change_scene_to_file`, and `Door._on_body_entered()` checks `_used`
+      but never whether the player is dead. Both orderings are wrong, and which
+      one happens is down to node order:
+
+      - *death resolves first* — `player_died()` sets `current = -1`, then the
+        door's `next_level()` reads `current + 1 = 0` and loads **level 1**. You
+        die on level 2 and wake up in the tutorial, with no death screen.
+      - *the door resolves first* — `next_level()` advances `current` to the next
+        level, then `player_died()` records *that* as `died_on`. The death screen
+        names a level you never played and **Retry skips you forward into it**,
+        now unlocked.
+
+      Fix: ignore a dead body in `Door._on_body_entered()`, and have `GameFlow`
+      refuse a second navigation once one is queued.
+
+- [ ] **P2 — The block cap can delete the ground under you, and over a pit that
+      kills you.** `max_created_blocks = 24`; `Player._do_create()` evicts the
+      oldest block when the cap is exceeded, with no regard for whether the
+      player is standing on it. Staged over level 3's pit: the player perched on
+      their own block, created 24 more, the first was freed under them and they
+      fell to `kill_y` and died.
+
+      `README.md` calls the cap "a perf ceiling well above what the pool allows",
+      and that is the part that is wrong. The pool is a *rate* limit, not a total:
+      four blocks up front and one per 1.14s reaches 24 in about 23 seconds, which
+      is an ordinary bridge-building session. The cap is reachable in normal play
+      and silently violates the "blocks are permanent" promise it is documented as
+      not affecting.
+
+      Fix options: evict the oldest block the player is *not* standing on; refuse
+      the Create instead of evicting; or raise the cap and keep it genuinely out
+      of reach. Worth deciding deliberately — see the Create limiter design note.
 
 
 ## Observations from testing
 
 Not defects — behaviour that works as coded and wants a decision.
+
+- [ ] **Created blocks can seal your own exit.** With the door open, two blocks
+      dropped into the doorway stop the player 13px short of it. Not a soft-lock
+      — Disintegrate costs no energy, so the player can always beam their own
+      wall back down — but a player who does not realise what they have done is
+      looking at an open exit they cannot walk into.
+- [ ] **The player and enemies do not collide.** The player's mask is 9 (terrain
+      and landed blocks); enemies are layer 4. They walk through each other.
+      This is what made the beam's contact dead zone reachable, and it is also
+      why a melee enemy can end up standing inside you. Worth deciding whether
+      that is intended — it currently reads as a bug in motion even though
+      nothing is broken.
+- [ ] **Enemies keep attacking a corpse.** `Enemy._physics_process()` chases and
+      attacks whatever is in the `player` group without checking whether it is
+      dead; `take_damage()` guards the damage, so this is cosmetic only, and it
+      lasts the frame or two before the death screen swaps in.
 
 - [ ] **A block landed in your own cell shoves you sideways out of it.** Throwing
       a block straight down at your feet snaps it onto the cell you occupy, and
@@ -126,6 +246,41 @@ on solid ground. The beam does not cut through a shelf to the enemy on top of it
 - [ ] No audio at all.
 
 ## Done
+
+- [x] **The beam no longer shoots incoming fire out of the air** (2026-10-08).
+      Deleting an attack was strictly better than avoiding it, so every ranged
+      fight collapsed into holding the right mouse button at the shooter and
+      Create — the hand the levels are built to teach — had nothing to do.
+      `BeamCast.collision_mask` drops the projectile layer (109 → 45) and
+      `Projectile` leaves the `destructible` group, so a shot is blocked with
+      terrain or dodged, never erased. `Projectile.disintegrate()` is gone with
+      it. Nothing else used that layer bit: the only `Area2D` the beam could
+      reach was the projectile (the door is layer 16, outside the mask), so the
+      change is confined to shots.
+
+- [x] **The beam reaches an enemy standing in contact with the player**
+      (2026-10-08). The cast started at the hand, 10px in front, and swept
+      forward; an enemy body spans only ±5px around its own origin, so one
+      standing in the player's own cell sat entirely *behind* the start and was
+      never swept. The player's mask excludes the enemy layer, so the two walk
+      through each other and this was easy to hit — the beam died at the moment
+      a melee enemy was most dangerous.
+
+      The cast now starts `CONTACT_REACH` (16px) behind the hand and is
+      lengthened to match, so forward reach is unchanged (measured: hits out to a
+      204px gap before and after). Anything found *behind* the hand that cannot
+      be disintegrated is skipped, so a player with their back to a wall does not
+      pick the wall as the beam's target — checked, since that would have been a
+      far worse bug than the one being fixed.
+
+      Before, aimed flat, `#` = damaged:
+
+      ```
+      dx:  -8   -4    0    4    8   12   16   20   24
+            .    .    .    #    #    #    #    #    #
+      ```
+
+      After: every column hits, contact and slightly behind included.
 
 Kept for context on why things are the way they are — see git history for the
 changes themselves.

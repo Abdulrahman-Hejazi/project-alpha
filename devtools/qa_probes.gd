@@ -27,7 +27,10 @@ func _ready() -> void:
 	await _map_melee_reach()
 	await _block_on_own_head()
 	await _draw_order()
+	await _probe_enemy_counted_twice()
+	await _probe_cap_evicts_the_floor()
 	await _probe_sandbox_death_identity()   # navigates, harmlessly now
+	await _probe_death_at_the_exit()        # navigates too
 	get_tree().quit()
 
 
@@ -414,3 +417,112 @@ func _draw_order() -> void:
 		+ "z_index, so a block sharing the player's cell draws over them")
 	lv.queue_free()
 	await get_tree().process_frame
+
+
+# 11. Enemy.disintegrate() has no guard once _health is already <= 0, and
+#     _fall_out() emits `killed` unconditionally, so an enemy finished by the
+#     beam that also crosses the kill plane emits `killed` twice.
+#     Level._on_enemy_down() counts emissions, not bodies, so the exit can
+#     unlock with enemies still alive. The door hint shows the slip first.
+func _probe_enemy_counted_twice() -> void:
+	print("
+== an enemy killed by the beam that also falls out of the level")
+	var lv := await _open("res://scenes/levels/level_03.tscn")
+	var door: Door = lv.get_node("Door")
+	var victim: Enemy = null
+	for e in get_tree().get_nodes_in_group("enemy"):
+		victim = e
+		break
+	if victim == null:
+		_say(false, "SKIPPED - level 3 had no enemies")
+		await _close(lv)
+		return
+
+	# Below the kill plane and dead in the same beat: the ordinary case is an
+	# enemy beamed off a created block as it drops into the pit.
+	victim.global_position = Vector2(victim.global_position.x, lv.kill_y + 1.0)
+	victim.disintegrate(999999.0)
+	for i in 20:
+		await get_tree().physics_frame
+
+	var alive: int = get_tree().get_nodes_in_group("enemy").size()
+	print("     %d enemies still alive, door hint reads '%s'" % [alive, door.label.text])
+	_say(door.label.text != "%d left" % alive,
+		"one death took two off the counter, so the exit opens early")
+	await _close(lv)
+
+
+# 12. Player._do_create() evicts the oldest block once max_created_blocks is
+#     exceeded, without caring whether the player is standing on it. Over a pit
+#     that is fatal, and the cap is reachable in ordinary play: the energy pool
+#     is a rate limit, not a total.
+func _probe_cap_evicts_the_floor() -> void:
+	print("
+== creating past the block cap while stood on your own oldest block")
+	var lv := await _open("res://scenes/levels/level_01.tscn")
+	var player: CharacterBody2D = lv.get_node("Player")
+
+	var under: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+	under.global_position = Vector2(104, 152)
+	lv.add_child(under)
+	await get_tree().physics_frame
+	under.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+	under.freeze = true
+	under.collision_layer = 8
+	under.landed = true
+	under.global_position = Vector2(104, 152)
+	player._blocks.append(under)
+	under.tree_exited.connect(func(): player._blocks.erase(under))
+	player.global_position = Vector2(104, 142)
+	for i in 20:
+		await get_tree().physics_frame
+	if player.global_position.y > 170.0:
+		_say(false, "SKIPPED - could not perch the player on the block")
+		await _close(lv)
+		return
+
+	for n in player.max_created_blocks:
+		player.energy = 99999.0
+		player.aim_dir = Vector2(1, 0)
+		player._do_create()
+		await get_tree().physics_frame
+	for i in 30:
+		await get_tree().physics_frame
+
+	var gone: bool = not is_instance_valid(under)
+	print("     oldest block freed=%s, player now at y=%.0f (was 144)"
+		% [gone, player.global_position.y])
+	_say(gone and player.global_position.y > 170.0,
+		"the cap deleted the block under the player and dropped them")
+	await _close(lv)
+
+
+# 13. GameFlow has no latch for "a transition is already queued", and the door
+#     never checks whether the body entering it is dead. Dying in the same frame
+#     you reach the open exit therefore lands somewhere it should not.
+func _probe_death_at_the_exit() -> void:
+	print("
+== dying in the same frame you step into the open exit")
+	var before: int = GameFlow.current
+	var lv := await _open("res://scenes/levels/level_02.tscn")
+	GameFlow.current = 1                       # as if we were playing level 2
+	var player: CharacterBody2D = lv.get_node("Player")
+	var door: Door = lv.get_node("Door")
+	for e in get_tree().get_nodes_in_group("enemy"):
+		e.disintegrate(999999.0)
+	for i in 10:
+		await get_tree().physics_frame
+
+	player.take_damage(999999.0)               # lethal, then the door fires
+	door._on_body_entered(player)
+	for i in 10:
+		await get_tree().physics_frame
+
+	print("     after dying at level 2's exit: GameFlow.current=%d, died_on=%d"
+		% [GameFlow.current, GameFlow.died_on])
+	_say(GameFlow.current != -1,
+		"the door advanced the level for a dead player instead of leaving the "
+		+ "death screen to it")
+	GameFlow.current = before
+	await _close(lv)
+	await _discard_navigation()

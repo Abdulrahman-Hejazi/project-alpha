@@ -30,7 +30,6 @@ var _life := 0.0
 func _ready() -> void:
 	_life = lifetime
 	_velocity = direction * speed
-	add_to_group("destructible")
 	add_to_group("projectile")
 	body_entered.connect(_on_body_entered)
 	_face(direction)
@@ -77,9 +76,10 @@ func _on_body_entered(body: Node) -> void:
 	_burst()
 
 
-## Shot out of the air by the Disintegrate beam.
-func disintegrate(_amount: float) -> void:
-	_burst()
+## Incoming fire is no longer something the right hand can erase. The beam's cast
+## does not include the projectile layer and a shot is not in the "destructible"
+## group, so this is deliberately not a `disintegrate()` target: a shot has to be
+## blocked with terrain or dodged, not deleted.
 
 
 func _burst() -> void:

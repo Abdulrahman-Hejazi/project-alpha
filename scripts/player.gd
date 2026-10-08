@@ -15,6 +15,10 @@ const DIRS: Array[Vector2] = [
 
 const SHOULDER := Vector2(4, -13)
 const HAND_REACH := 6.0  # matches where the glove is drawn in the aim-arm art
+## How far back along the aim the beam's cast starts, so a body standing inside
+## the player is still swept. Covers the 10px to the hand plus the player's own
+## half-width; the cast is lengthened to match, so forward reach is unchanged.
+const CONTACT_REACH := 16.0
 
 const BODY_ANIMS := {
 	"idle": {"tex": preload("res://assets/sprites/player/player_idle.png"), "frames": 4, "fps": 6.0},
@@ -230,32 +234,54 @@ func _do_disintegrate(delta: float) -> void:
 		impact.visible = false
 		return
 
-	var origin := hand_position()
+	var muzzle_point := hand_position()
+
+	# Start the cast behind the hand, not at it. Nothing stops an enemy standing
+	# inside the player - the player's mask excludes the enemy layer, so the two
+	# walk through each other - and a body occupying the player's own cell sits
+	# *behind* a cast that begins 10px in front of them. The sweep went straight
+	# past it, so an enemy that closed to contact became unhittable at exactly
+	# the moment it was most dangerous. Reaching CONTACT_REACH back covers the
+	# player's own body; the forward reach is unchanged, since the cast is made
+	# that much longer to compensate.
+	var origin := muzzle_point - aim_dir * CONTACT_REACH
 	beam_cast.position = origin
-	beam_cast.target_position = aim_dir * beam_range
+	beam_cast.target_position = aim_dir * (beam_range + CONTACT_REACH)
 	beam_cast.force_shapecast_update()
 
 	# The beam sprite is 8px thick, so its hitbox is a 4px-radius shape rather than
 	# a zero-width ray - otherwise the beam visibly crosses a block and misses it.
 	# ShapeCast2D returns every overlap, so pick the nearest one by hand.
-	var endpoint := origin + aim_dir * beam_range
+	var endpoint := muzzle_point + aim_dir * beam_range
 	var target: Object = null
 	var best := INF
 	for i in beam_cast.get_collision_count():
 		var point := to_local(beam_cast.get_collision_point(i))
+		var collider := beam_cast.get_collider(i)
+		# The backward stretch is there for bodies in contact, not for the world.
+		# Without this a player with their back to a wall would pick the wall as
+		# the nearest target and never reach the enemy in front of them.
+		if (point - muzzle_point).dot(aim_dir) < 0.0 \
+				and not (collider and collider.has_method("disintegrate")):
+			continue
 		var d := origin.distance_squared_to(point)
 		if d < best:
 			best = d
 			endpoint = point
-			target = beam_cast.get_collider(i)
+			target = collider
 
 	if target and target.has_method("disintegrate"):
 		target.disintegrate(beam_dps * delta)
 
-	beam.points = PackedVector2Array([origin, endpoint])
-	muzzle.position = origin
+	# A target in contact resolves behind the hand. The beam is still drawn
+	# forward from the muzzle rather than doubling back over the player.
+	var draw_end := endpoint
+	if (draw_end - muzzle_point).dot(aim_dir) < 0.0:
+		draw_end = muzzle_point
+	beam.points = PackedVector2Array([muzzle_point, draw_end])
+	muzzle.position = muzzle_point
 	impact.visible = target != null
-	impact.position = endpoint
+	impact.position = draw_end
 	impact.frame = int(Time.get_ticks_msec() / 60.0) % 4
 
 
