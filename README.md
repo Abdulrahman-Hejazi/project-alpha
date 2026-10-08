@@ -3,6 +3,9 @@
 2D side-view action RPG POC — see `game_design_doc.md` for the design, `TODO.md`
 for open work, and `assets/ASSETS.md` for the art pipeline.
 
+**Source-available, not open source** — readable and playable, not reusable.
+Issues are welcome; see [`COPYRIGHT.md`](COPYRIGHT.md) for the terms.
+
 ## Download
 
 **[⬇ Windows 64-bit — latest release][latest]** (zip, 38 MB)
@@ -20,9 +23,8 @@ the current one, built from `a4a6b06`. Release notes carry the `SHA256` of each
 asset. Builds are attached to releases rather than committed — there are no
 binaries in git history.
 
-> **Access note.** This project is private, so the download needs a GitLab
-> account with access to it. The links 404 for anyone else rather than
-> prompting to log in.
+No GitLab account needed — the project is public and the release assets are
+served to anyone.
 
 [latest]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/permalink/latest
 [v0.1.0]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/v0.1.0

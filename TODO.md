@@ -2,8 +2,10 @@
 
 ## Release
 
-The repo now lives at `gitlab.com/Hejazi101/project-alpha-poc`, **private**, and
-`v0.1.0` has a Windows build attached. What is left here is the public-facing half.
+The repo lives at `gitlab.com/Hejazi101/project-alpha-poc`, **public and
+source-available** — `COPYRIGHT.md` reserves all rights, issues are open, and
+forking and merge requests are disabled. `v0.1.0` has a Windows build attached,
+downloadable without an account. What is left here is presentation, not plumbing.
 
 - [ ] **Write the front-page README for a public repo, with downloadable builds.**
       The current `README.md` is an engineering document — it explains how the
@@ -20,9 +22,6 @@ The repo now lives at `gitlab.com/Hejazi101/project-alpha-poc`, **private**, and
       - **An Android `.apk`.** Gated on the touch question, not on the export:
         the game is built around mouse aim snapped to 8 directions plus two
         hold-to-fire hands, and none of that has a touch scheme yet. Design work.
-      - **A licence**, which the project still does not have. Harmless while the
-        repo is private; it is the thing that has to be decided *before* it is
-        public, since "no licence" means nobody may legally use it.
       - **An app icon and name.** `config/name` is still `"project alpha"` and
         the icon is Godot's default `icon.svg`. The exe keeps the Godot icon
         too — overriding it needs a `.ico` in `application/icon` plus `rcedit`
@@ -30,9 +29,29 @@ The repo now lives at `gitlab.com/Hejazi101/project-alpha-poc`, **private**, and
       - Decide whether the placeholder art ships. Everything in `assets/` is
         procedurally generated and labelled a placeholder; a public release is
         exactly where that reads as finished work rather than scaffolding.
-      - Whether to make the project public at all, or keep it private and hand
-        out links. The README's Download section notes that the current links
-        404 for anyone without access.
+
+- [x] **Licence settled: source-available, all rights reserved** (2026-10-08).
+      `COPYRIGHT.md` grants reading, local building and playing, and explicitly
+      withholds redistribution, derivative works, reuse in other projects and
+      ML training. Going public without it would have meant the same thing by
+      default — silence is "all rights reserved" — but silence reads as an
+      oversight rather than a decision, and leaves every would-be reader
+      guessing. Forking and merge requests are disabled on the project to match;
+      issues stay open, because bug reports are wanted.
+
+- [x] **Godot's attribution notice ships with the build** (2026-10-08). An
+      exported executable statically embeds the engine, which is MIT and
+      requires its copyright notice to travel with any distribution — so the
+      first v0.1.0 zip, which held the bare exe, was out of compliance the
+      moment the project went public. The asset now carries
+      `licenses/Godot-LICENSE.txt` and `licenses/Godot-THIRD-PARTY-NOTICES.txt`
+      (the engine's own 2,379-line component manifest, which covers Jolt and
+      the rest of `thirdparty/`), plus a player-facing `README.txt`. The zip is
+      still 37.9 MB — the notices are text against a 105 MB binary.
+
+      `COPYRIGHT.md` says so explicitly, because the two sets of terms point in
+      opposite directions and the reader needs to know which governs what: the
+      engine is MIT and reusable, this project is not.
 
 ## Art
 
