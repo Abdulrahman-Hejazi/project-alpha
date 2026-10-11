@@ -518,6 +518,46 @@ def created_floor():
     return outline(im)
 
 
+def breakable_wall(stages=4):
+    """16x16 x N: a wall tile cracking apart, frame 0 pristine.
+
+    Keyed to health rather than played on a clock, so the player can read how
+    much beam is left to spend before committing more. Built from the same
+    stone_face() language as the level tileset so a breakable tile reads as part
+    of the wall it sits in - the cracks are the only thing that says otherwise.
+    """
+    # Crack seeds, drawn cumulatively: stage N shows every crack up to N, so
+    # damage only ever adds. Hand-placed rather than random, because a crack
+    # that moves between frames reads as noise instead of as breakage.
+    cracks = [
+        [(8, 0), (8, 4), (7, 7)],
+        [(7, 7), (4, 10), (3, 15)],
+        [(7, 7), (11, 9), (13, 14)],
+        [(0, 6), (4, 5), (7, 7)],
+    ]
+    frames = []
+    for i in range(stages):
+        im = new(16, 16)
+        stone_face(im, 0, 0, 16, 16, "stone_m", "stone_l", "stone_d", seed=5)
+        # a dull iron band marks it as the breakable kind at a glance
+        hline(im, 0, 7, 16, P["brown_sh"])
+        hline(im, 0, 8, 16, P["brown"])
+        for c in range(i):
+            pts = cracks[c % len(cracks)]
+            for j in range(len(pts) - 1):
+                x0, y0 = pts[j]
+                x1, y1 = pts[j + 1]
+                line(im, x0, y0, x1, y1, P["void"])
+        if i >= stages - 1:
+            # last stage: punch the corners out so it reads as about to go.
+            # A transparent pixel, not P["void"] - px() ignores a None colour,
+            # and a dark pixel would read as shadow rather than as a hole.
+            for cx, cy in ((0, 0), (15, 0), (0, 15), (15, 15)):
+                disc(im, cx, cy, 1.9, (0, 0, 0, 0))
+        frames.append(im)
+    return strip(frames, 16, 16)
+
+
 def cannon():
     """24x16, 2 frames: idle, then recoiled. Drawn pointing RIGHT and flipped or
     rotated in-engine, same contract as every other directional sprite here.
@@ -1137,6 +1177,7 @@ def main():
 
     print("level furniture")
     save(cannon(), "sprites", "objects", "cannon.png")
+    save(breakable_wall(), "sprites", "objects", "breakable_wall.png")
     save(potion(), "sprites", "objects", "potion.png")
 
     print("disintegrate fx (right hand)")
@@ -1187,9 +1228,10 @@ PREVIEW_ROWS = [
       "sprites/objects/created_form.png",
       "sprites/objects/created_wall.png",
       "sprites/objects/created_floor.png"]),
-    ("level furniture: cannon, potion",
+    ("level furniture: cannon, potion, breakable wall",
      ["sprites/objects/cannon.png",
-      "sprites/objects/potion.png"]),
+      "sprites/objects/potion.png",
+      "sprites/objects/breakable_wall.png"]),
     ("disintegrate: beam, muzzle, impact, debris",
      ["sprites/fx/beam_core.png", "sprites/fx/beam_muzzle.png",
       "sprites/fx/beam_impact.png", "sprites/fx/debris.png"]),

@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/level.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://assets/tiles/tileset_stone.tres" id="2_tileset"]
@@ -7,12 +7,16 @@
 [ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="5_enemy"]
 [ext_resource type="PackedScene" path="res://scenes/cannon.tscn" id="6_cannon"]
 [ext_resource type="PackedScene" path="res://scenes/potion.tscn" id="7_potion"]
+[ext_resource type="PackedScene" path="res://scenes/door.tscn" id="8_door"]
+[ext_resource type="Script" path="res://scripts/sandbox_controls.gd" id="9_controls"]
 
 [node name="Sandbox" type="Node2D"]
 script = ExtResource("1_script")
 door_needs_clear = false
-solid_rects = Array[Rect2i]([Rect2i(0, 8, 22, 6), Rect2i(28, 8, 32, 6), Rect2i(0, 0, 2, 14), Rect2i(58, 0, 2, 14), Rect2i(10, 4, 5, 1), Rect2i(34, 5, 6, 1), Rect2i(46, 2, 4, 1)])
-target_cells = Array[Vector2i]([Vector2i(18, 6), Vector2i(19, 6), Vector2i(30, 6), Vector2i(31, 6), Vector2i(32, 6)])
+ceiling_headroom = 12
+solid_rects = Array[Rect2i]([Rect2i(0, 30, 22, 4), Rect2i(30, 30, 90, 4), Rect2i(0, 0, 2, 34), Rect2i(118, 0, 2, 34), Rect2i(34, 25, 3, 1), Rect2i(41, 25, 3, 1), Rect2i(52, 27, 1, 3), Rect2i(57, 27, 1, 3), Rect2i(80, 28, 3, 2), Rect2i(84, 26, 3, 4), Rect2i(88, 24, 3, 6), Rect2i(93, 22, 5, 1), Rect2i(104, 26, 5, 1)])
+breakable_rects = Array[Rect2i]([Rect2i(38, 26, 2, 4), Rect2i(63, 24, 1, 6)])
+target_cells = Array[Vector2i]([Vector2i(8, 29), Vector2i(9, 29), Vector2i(12, 29), Vector2i(66, 29), Vector2i(67, 29), Vector2i(70, 29), Vector2i(71, 29), Vector2i(95, 21)])
 
 [node name="Background" type="CanvasLayer" parent="."]
 layer = -10
@@ -29,41 +33,88 @@ stretch_mode = 1
 tile_set = ExtResource("2_tileset")
 
 [node name="Player" parent="." instance=ExtResource("4_player")]
-position = Vector2(96, 120)
+position = Vector2(80, 480)
 
 [node name="PassivePatrol" parent="." instance=ExtResource("5_enemy")]
-position = Vector2(192, 64)
+position = Vector2(288, 480)
 behavior = 0
 sprite_set = "human_ranged"
 
-[node name="HumanMelee" parent="." instance=ExtResource("5_enemy")]
-position = Vector2(288, 128)
-behavior = 1
-sprite_set = "human_melee"
-
 [node name="CannonRight" parent="." instance=ExtResource("6_cannon")]
-position = Vector2(72, 120)
+position = Vector2(744, 472)
 fire_interval = 2.2
 projectile_damage = 8.0
 
 [node name="CannonLeft" parent="." instance=ExtResource("6_cannon")]
-position = Vector2(856, 120)
+position = Vector2(968, 472)
 aim_degrees = 180.0
 fire_interval = 2.2
 phase = 1.1
 projectile_damage = 8.0
 
+[node name="PotionCover" parent="." instance=ExtResource("7_potion")]
+position = Vector2(856, 456)
+
 [node name="CannonLob" parent="." instance=ExtResource("6_cannon")]
-position = Vector2(560, 72)
-aim_degrees = 200.0
+position = Vector2(1192, 472)
+aim_degrees = 215.0
 fire_interval = 3.0
 projectile_gravity = 220.0
 shot = "orb_earth"
 projectile_damage = 10.0
 
-[node name="PotionLow" parent="." instance=ExtResource("7_potion")]
-position = Vector2(336, 112)
+[node name="FireMage" parent="." instance=ExtResource("5_enemy")]
+position = Vector2(1536, 480)
+behavior = 1
+sprite_set = "mage_fire"
+attack_style = 1
+shot = "orb_fire"
+max_health = 60.0
+projectile_damage = 6.0
+preferred_range = 130.0
+detect_range = 200.0
+
+[node name="HumanMelee" parent="." instance=ExtResource("5_enemy")]
+position = Vector2(1600, 480)
+behavior = 1
+sprite_set = "human_melee"
 
 [node name="PotionLedge" parent="." instance=ExtResource("7_potion")]
-position = Vector2(760, 24)
+position = Vector2(1528, 344)
 heal_amount = 50.0
+
+[node name="Gunner" parent="." instance=ExtResource("5_enemy")]
+position = Vector2(1696, 416)
+behavior = 1
+sprite_set = "human_ranged"
+attack_style = 1
+
+[node name="Door" parent="." instance=ExtResource("8_door")]
+position = Vector2(1824, 480)
+
+[node name="Controls" type="CanvasLayer" parent="."]
+script = ExtResource("9_controls")
+
+[node name="Reset" type="Button" parent="Controls"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -62.0
+offset_top = 6.0
+offset_right = -6.0
+offset_bottom = 24.0
+grow_horizontal = 0
+text = "Reset (R)"
+
+[node name="Legend" type="Label" parent="Controls"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = -22.0
+offset_right = 300.0
+offset_bottom = -6.0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.604, 0.592, 0.722, 1)
+theme_override_font_sizes/font_size = 8
+text = "gap > breakable > cannons > tower > steps > fight > exit"

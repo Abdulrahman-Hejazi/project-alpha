@@ -1,4 +1,4 @@
-extends StaticBody2D
+extends DestructibleBody
 class_name Cannon
 ## A fixed emplacement that fires on a clock, whether or not anyone is watching.
 ##
@@ -9,7 +9,6 @@ class_name Cannon
 ## is destructible, so the right hand is always an answer of last resort.
 
 const ProjectileScene := preload("res://scenes/projectile.tscn")
-const DebrisScene := preload("res://scenes/fx_burst.tscn")
 
 const SHOTS := {
 	"bullet": preload("res://assets/sprites/projectiles/bullet.png"),
@@ -42,20 +41,11 @@ var shot := "bullet"
 ## collider instead of dying on it the frame it spawns.
 @export var muzzle_offset := 14.0
 
-@export_group("Survival")
-@export var max_health := 60.0
-
-var _health := 0.0
 var _t := 0.0
 var _recoil := 0.0
 
-@onready var sprite: Sprite2D = $Sprite
 
-
-func _ready() -> void:
-	_health = max_health
-	add_to_group("destructible")
-	add_to_group("terrain")
+func _on_ready() -> void:
 	# Negative time means the first shot waits out the phase. fposmod keeps a
 	# phase larger than the interval (or negative) sane rather than silently
 	# never firing.
@@ -97,21 +87,3 @@ func _fire() -> void:
 	get_parent().add_child(shot_node)
 	sprite.frame = 1
 	_recoil = 0.1
-
-
-## Same interface the created blocks expose, so the right hand needs no special
-## case: a cannon is just another thing the beam can eat.
-func disintegrate(amount: float) -> void:
-	_health -= amount
-	if _health > 0.0:
-		sprite.modulate = Color(0.6, 1.4, 1.5)
-		return
-	var fx := DebrisScene.instantiate()
-	get_parent().add_child(fx)
-	fx.global_position = global_position
-	queue_free()
-
-
-func _process(_delta: float) -> void:
-	if sprite.modulate != Color.WHITE:
-		sprite.modulate = sprite.modulate.lerp(Color.WHITE, 0.25)

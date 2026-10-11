@@ -3,12 +3,13 @@ extends Node
 ## and what happens when they die.
 ##
 ## The POC is the 5 levels of game_design_doc.md's level structure. Finishing the
-## last one returns to the menu - there is no ending screen yet.
+## last one shows the victory screen.
 
 const MENU := "res://scenes/main_menu.tscn"
 const SANDBOX := "res://scenes/test_level.tscn"
 const DEATH := "res://scenes/death_screen.tscn"
 const LEVEL_SELECT := "res://scenes/level_select.tscn"
+const VICTORY := "res://scenes/victory_screen.tscn"
 const SAVE_PATH := "user://progress.cfg"
 
 ## `current` for the sandbox. It is a real place you can die in, but it is not a
@@ -83,10 +84,19 @@ func start_level(index: int, carry_health := false) -> void:
 
 
 func next_level() -> void:
-	if current + 1 >= LEVELS.size():
-		# Out of levels: the POC is over, so hand the player back to the menu
-		# rather than dead-ending on a black screen.
+	# The sandbox is not on the level chain, so "the next one" is meaningless
+	# there. Its exit is a way out rather than a way on: it returns to the menu.
+	# Without this the index arithmetic below lands on -1 and reaches the menu
+	# anyway, but by accident rather than on purpose.
+	if current == SANDBOX_INDEX:
 		to_menu()
+		return
+	if current + 1 >= LEVELS.size():
+		# Out of levels: the run is finished. This used to go straight to the
+		# menu, which made a full clear indistinguishable from pressing Esc.
+		current = -1
+		carried_health = -1.0
+		_go(VICTORY)
 		return
 	# Walking through the exit is the one transition that keeps your health.
 	# Read it off the player who is still standing in the doorway, before the
@@ -198,6 +208,11 @@ func _save_progress() -> void:
 func _load_progress() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
+		# A file that will not parse used to leave `unlocked` at whatever it
+		# already was, which is an accident rather than a policy: the value it
+		# kept was simply the default this autoload happened to start with.
+		# Say it out loud instead - a save we cannot read is no save.
+		unlocked = 0
 		return
 	unlocked = clampi(int(cfg.get_value("progress", "unlocked", 0)), 0, LEVELS.size() - 1)
 

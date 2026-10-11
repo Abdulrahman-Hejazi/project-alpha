@@ -124,12 +124,12 @@ func _navigation() -> void:
 		player.global_position = door.global_position
 		await _settle()
 
-	_ok(_scene_name() == "MainMenu",
-		"finishing the last level returns to the menu (%s)" % _scene_name())
+	# Used to land on the main menu, which made finishing the run
+	# indistinguishable from backing out of a level with Esc.
+	_ok(_scene_name() == "VictoryScreen",
+		"finishing the last level shows the completion screen (%s)" % _scene_name())
 	_ok(GameFlow.unlocked == GameFlow.LEVELS.size() - 1,
 		"the whole run unlocked every level")
-	_note("finishing level 5 drops straight to the main menu - there is no "
-		+ "completion, victory or credits screen, so a full clear just ends")
 
 	GameFlow.to_level_select()
 	await _settle()

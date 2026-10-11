@@ -32,22 +32,6 @@ position = Vector2(56, 240)
 [node name="Door" parent="." instance=ExtResource("5_door")]
 position = Vector2(920, 240)
 
-[node name="BossEarthMage" parent="." instance=ExtResource("6_enemy")]
-position = Vector2(872, 176)
-behavior = 1
-sprite_set = "mage_earth"
-attack_style = 1
-shot = "orb_earth"
-max_health = 280.0
-projectile_damage = 24.0
-projectile_speed = 200.0
-attack_cooldown = 1.8
-preferred_range = 120.0
-detect_range = 190.0
-chase_speed = 48.0
-is_boss = true
-display_name = "ARCHMAGE OF STONE"
-
 [node name="WindMage" parent="." instance=ExtResource("6_enemy")]
 position = Vector2(680, 160)
 behavior = 1

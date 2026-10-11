@@ -15,6 +15,7 @@ func _ready() -> void:
 	await _test_block_kill_plane()
 	await _test_camera_and_fence()
 	await _test_boss_bar()
+	await _test_level_05_has_no_boss()
 	await _test_energy_limiter()
 	await _test_line_of_fire()
 	await _test_tutorial_gap()
@@ -23,6 +24,8 @@ func _ready() -> void:
 	await _test_guard_and_parry()
 	await _test_cannon()
 	await _test_potion()
+	await _test_breakable_walls()
+	await _test_sandbox_prototype()
 	print("TEST RESULT failures=", _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -118,11 +121,24 @@ func _test_camera_and_fence() -> void:
 
 
 func _test_boss_bar() -> void:
-	print("level 5's boss drives the HUD bar")
+	print("a flagged enemy drives the HUD boss bar")
+	# Level 5 no longer has a boss - the Archmage was removed when the project
+	# turned toward puzzles - but the boss bar is still a working mechanism and
+	# is worth keeping covered. So the test makes its own boss instead of
+	# borrowing one from a level, which also stops this assertion breaking every
+	# time level 5 is redesigned.
 	var level := await _open("res://scenes/levels/level_05.tscn", 8)
-	var boss: Enemy = level.get_node("BossEarthMage")
+	var boss: Enemy = load("res://scenes/enemy.tscn").instantiate()
+	boss.is_boss = true
+	boss.display_name = "TEST BOSS"
+	boss.max_health = 200.0
+	level.add_child(boss)
+	boss.global_position = level.get_node("Player").global_position + Vector2(64, -8)
+	for i in 4:
+		await get_tree().physics_frame
+
 	var hud := get_tree().get_first_node_in_group("hud")
-	_ok(boss.is_boss, "boss is flagged")
+	_ok(boss.is_boss, "the enemy is flagged as a boss")
 	_ok(hud != null, "HUD registered itself")
 	_ok(hud != null and hud.boss_root.visible, "boss bar is showing")
 	_ok(not boss.health_bar.visible, "boss does not also carry the small bar")
@@ -130,6 +146,22 @@ func _test_boss_bar() -> void:
 	boss.disintegrate(boss.max_health * 0.5)
 	await get_tree().physics_frame
 	_ok(absf(hud.boss_fill.value - 0.5) < 0.02, "bar follows boss health")
+	await _close(level)
+
+
+func _test_level_05_has_no_boss() -> void:
+	print("level 5 is no longer a boss fight")
+	var level := await _open("res://scenes/levels/level_05.tscn", 8)
+	_ok(level.get_node_or_null("BossEarthMage") == null,
+		"the Archmage is gone from the scene")
+	var flagged := 0
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e.is_boss:
+			flagged += 1
+	_ok(flagged == 0, "no enemy in the level is flagged is_boss (%d)" % flagged)
+	# The exit still has to be earned: the remaining mages are the encounter.
+	var door: Door = level.get_node("Door")
+	_ok(door.locked, "the exit is still gated on clearing what is left")
 	await _close(level)
 
 
@@ -482,7 +514,7 @@ func _test_potion() -> void:
 	print("a potion heals, and declines when there is nothing to heal")
 	var level := await _open("res://scenes/test_level.tscn")
 	var player: Node = get_tree().get_first_node_in_group("player")
-	var potion: Node = level.get_node("PotionLow")
+	var potion: Node = level.get_node("PotionCover")
 	_ok(potion != null, "the sandbox has a potion")
 
 	# Full health: the pickup must survive being walked over.
@@ -504,4 +536,78 @@ func _test_potion() -> void:
 		"a big heal is capped at max health")
 	_ok(is_equal_approx(given, 80.0),
 		"heal() reports what it actually restored (%.0f)" % given)
+	await _close(level)
+
+
+func _test_breakable_walls() -> void:
+	print("breakable walls are bodies, show damage, and leave a hole")
+	var level := await _open("res://scenes/test_level.tscn")
+	var walls: Array = []
+	for n in level.get_children():
+		if n is BreakableWall:
+			walls.append(n)
+	_ok(walls.size() > 0, "the sandbox spawns breakable walls (%d)" % walls.size())
+	if walls.is_empty():
+		await _close(level)
+		return
+
+	var w: BreakableWall = walls[0]
+	var cell := Vector2i(int(w.position.x / 16.0), int(w.position.y / 16.0))
+	# The whole point of not painting these cells: a tilemap tile underneath
+	# would survive the wall and leave invisible collision in the hole.
+	_ok(level.ground.get_cell_source_id(cell) == -1,
+		"no tilemap tile is painted under a breakable wall")
+
+	_ok(w.sprite.frame == 0, "a full-health wall shows the pristine frame")
+	w.disintegrate(w.max_health * 0.5)
+	await get_tree().physics_frame
+	_ok(w.sprite.frame > 0,
+		"taking damage advances the crack frame (%d)" % w.sprite.frame)
+	_ok(w.health_ratio() < 1.0, "health ratio tracks the damage")
+
+	_ok(w.is_in_group("destructible"), "it answers the beam like anything else")
+	w.disintegrate(9999.0)
+	await get_tree().process_frame
+	_ok(not is_instance_valid(w), "a fully beamed wall is gone")
+	await _close(level)
+
+
+func _test_sandbox_prototype() -> void:
+	print("the sandbox is a prototyping space, not a test room")
+	var level := await _open("res://scenes/test_level.tscn")
+
+	# Big enough to lay something out in. The old one was 60x14 tiles.
+	var tiles_w: float = level.bounds.size.x / 16.0
+	var tiles_h: float = level.bounds.size.y / 16.0
+	_ok(tiles_w >= 100.0, "the map is wide (%d tiles)" % int(tiles_w))
+	_ok(tiles_h >= 30.0, "the map is tall (%d tiles)" % int(tiles_h))
+	_ok(level.ceiling_headroom >= 8,
+		"there is headroom to build towers in (%d tiles)" % level.ceiling_headroom)
+
+	# Every mechanic has somewhere to be tried.
+	var kinds := {"cannon": 0, "potion": 0, "wall": 0, "enemy": 0, "door": 0}
+	for n in level.get_children():
+		if n is Cannon: kinds["cannon"] += 1
+		elif n is Potion: kinds["potion"] += 1
+		elif n is BreakableWall: kinds["wall"] += 1
+		elif n is Door: kinds["door"] += 1
+	kinds["enemy"] = get_tree().get_nodes_in_group("enemy").size()
+	for k: String in kinds:
+		_ok(kinds[k] > 0, "the sandbox contains a %s (%d)" % [k, kinds[k]])
+
+	# The standing note said door_needs_clear was dead configuration because
+	# there was no door at all. There is one now, and it is deliberately open.
+	var door: Door = null
+	for n in level.get_children():
+		if n is Door:
+			door = n
+	_ok(door != null and not door.locked,
+		"the sandbox exit is open - it is a way out, not an encounter gate")
+
+	var controls := level.get_node_or_null("Controls")
+	_ok(controls != null, "the sandbox has its controls overlay")
+	_ok(controls != null and controls.has_method("reset"),
+		"the overlay exposes reset()")
+	_ok(controls != null and controls.get_node_or_null("Reset") != null,
+		"reset is an on-screen button, not only a keybind")
 	await _close(level)

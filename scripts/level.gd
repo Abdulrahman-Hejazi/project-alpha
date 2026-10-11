@@ -6,11 +6,23 @@ class_name Level
 ## Levels differ only by exported data, so a new one is a scene with new numbers.
 
 const TargetBlock := preload("res://scenes/created_block.tscn")
+const BreakableWallScene := preload("res://scenes/breakable_wall.tscn")
 
 ## Solid tile rectangles in tile coords: Rect2i(x, y, width, height).
 @export var solid_rects: Array[Rect2i] = []
 ## Loose blocks to shoot, in tile coords.
 @export var target_cells: Array[Vector2i] = []
+## Wall that can be destroyed, in tile coords: Rect2i(x, y, width, height).
+##
+## These cells are *skipped* when the tilemap is painted and get a body each
+## instead. A tilemap cell has no health and nothing to attach a script to, so a
+## breakable wall cannot be a tile - and painting both would leave indestructible
+## terrain sitting inside the wall the player just broke.
+##
+## They still count as solid for the neighbour mask, so the tiles around a
+## breakable patch join to it correctly and the hole reads as a hole rather than
+## as a wall that was always open.
+@export var breakable_rects: Array[Rect2i] = []
 ## Extra drop below the lowest tile before a fall counts as death.
 @export var fall_margin := 64.0
 ## Gate the exit on clearing the encounter. The doc's level structure implies you
@@ -35,6 +47,7 @@ var _live_enemies := 0
 func _ready() -> void:
 	add_to_group("level")
 	_paint_tiles()
+	_spawn_breakables()
 	_measure()
 	_build_fence()
 	_limit_camera()
@@ -50,16 +63,40 @@ func _paint_tiles() -> void:
 		for y in range(r.position.y, r.end.y):
 			for x in range(r.position.x, r.end.x):
 				solid[Vector2i(x, y)] = true
+	# Breakable cells are solid for the purposes of the neighbour mask - the
+	# tiles beside them should join to them - but they are not painted, because
+	# a body goes there instead.
+	var breakable := _breakable_cells()
+	for cell: Vector2i in breakable:
+		solid[cell] = true
 
 	# Pick the tile whose exposed edges match the neighbourhood.
 	# mask bits: 1 = solid above, 2 = right, 4 = below, 8 = left
 	for cell: Vector2i in solid:
+		if breakable.has(cell):
+			continue
 		var mask := 0
 		if solid.has(cell + Vector2i.UP): mask |= 1
 		if solid.has(cell + Vector2i.RIGHT): mask |= 2
 		if solid.has(cell + Vector2i.DOWN): mask |= 4
 		if solid.has(cell + Vector2i.LEFT): mask |= 8
 		ground.set_cell(cell, 0, Vector2i(mask % 4, mask / 4))
+
+
+func _breakable_cells() -> Dictionary:
+	var out := {}
+	for r in breakable_rects:
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				out[Vector2i(x, y)] = true
+	return out
+
+
+func _spawn_breakables() -> void:
+	for cell: Vector2i in _breakable_cells():
+		var w := BreakableWallScene.instantiate()
+		w.position = Vector2(cell.x * 16 + 8, cell.y * 16 + 8)
+		add_child(w)
 
 
 func _seed_targets() -> void:
@@ -72,11 +109,13 @@ func _seed_targets() -> void:
 # ---------------------------------------------------------------- bounds ---
 
 func _measure() -> void:
-	if solid_rects.is_empty():
+	var all := solid_rects.duplicate()
+	all.append_array(breakable_rects)
+	if all.is_empty():
 		bounds = Rect2(0, 0, 480, 270)
 	else:
-		var r := Rect2(solid_rects[0].position * 16, solid_rects[0].size * 16)
-		for extra in solid_rects:
+		var r := Rect2(all[0].position * 16, all[0].size * 16)
+		for extra in all:
 			r = r.merge(Rect2(extra.position * 16, extra.size * 16))
 		bounds = r
 	# One kill plane for everything that can leave the level downward - the

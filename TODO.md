@@ -2,16 +2,58 @@
 
 ## Open tasks at a glance
 
-Snapshot taken 2026-10-11: **24 open, 30 done.** This is an index, not a second
-source of truth — every entry below is written out in full further down, and
+Snapshot taken 2026-10-12: **14 open, 40 done.** This is an index, not a second
+source of truth {EM} every entry below is written out in full further down, and
 this list has to be updated by hand when one is closed. If it ever disagrees
 with the body of the file, the body wins.
 
-"Bugs found in testing" has no open items; everything there is fixed. The
-remaining defects live under "Observations from testing", which is deliberately
-a mix of real defects and accepted trade-offs rather than a defect queue.
+Every open item is now one of three things: **work that needs a human decision**
+(a name, a balance playtest, an art direction), **work that needs assets or
+credentials** (hand-drawn pixel art, audio, an Android keystore), or **a
+deliberate trade-off** recorded under Observations that wants a ruling rather
+than a fix. Nothing here is blocked on plumbing.
 
-### Phase 2 — mobile, and a physics puzzle game (7 open, 6 done)
+### Needs a decision or a playtest (4)
+
+| # | Task | Why it is not code |
+|---|---|---|
+| 1 | Name the game | a naming call, and it gates the Android package name, which is permanent once published |
+| 2 | The stat pass is a first pass, not a balanced one | the numbers are self-consistent; only play tells you if they are good |
+| 3 | No unlockable ability beyond the base two hands | the doc never settled what the ability is |
+| 4 | Enemy cover is opportunistic, and melee has one move | two entries; both are AI design, not AI plumbing |
+
+### Needs assets or credentials (5)
+
+| # | Task | Why it is not code |
+|---|---|---|
+| 5 | Replace the placeholder sprites with real pixel art | everything in `assets/` is generated and labelled placeholder |
+| 6 | The UI font is generated too | same, for the 5x7 bitmap face |
+| 7 | No audio at all | no sound exists in the project |
+| 8 | Android export preset and `.apk` | needs the SDK and a release keystore that must never be lost |
+| 9 | Write the front-page README | needs the name, a screenshot and a pitch, so it waits on #1 |
+
+### Deliberate trade-offs awaiting a ruling (5)
+
+These are under "Observations from testing", which is explicitly *not* a defect
+queue. Each works as coded; what is open is whether it should.
+
+| # | Task |
+|---|---|
+| 10 | Created blocks can seal your own exit |
+| 11 | The player and enemies do not collide |
+| 12 | A block landed in your own cell shoves you sideways out of it |
+| 13 | Every room is passive until you walk into it {EM} *cannons answer this where they are placed; only the sandbox has them* |
+| 14 | Level placement for health potions {EM} *the pickup works; where they belong in levels 1-5 is balance* |
+
+### Where to start
+
+The groundwork is finished, so the next move is **content, not plumbing**: the
+sandbox is now a place to try the puzzle ideas in the brainstorm below, and the
+cheapest next step is to build one of the no-new-code puzzles there and find out
+whether it is fun. If it is, the loose-crate decision under "The decision that
+blocks the others" is what unlocks the rest.
+
+## Phase 2 — mobile, and a physics puzzle game (7 open, 6 done)
 
 | # | Task | One-line reason it is still open |
 |---|---|---|
@@ -403,9 +445,29 @@ Still to do. The first three are the groundwork — clear the boss out of
 the way, make the sandbox big enough to actually prototype in, and make it cheap
 to retry an experiment there.
 
-- [ ] **`check_project` reports `failures=0` through errors that stop the game
+- [x] **`check_project` reported `failures=0` through errors that stop the game
       loading.** Found while adding the Phase 2 tests, and it cost real time
       twice in one session.
+
+      **Fixed 2026-10-12, and it was worse than recorded.** The `== null` test
+      never worked *anywhere*: `ResourceLoader.load()` returns a non-null
+      resource for a GDScript whose parse failed, so the `scripts/` pass was
+      blind to parse errors too, not just the unscanned `devtools/` one. It now
+      asks `can_instantiate()`, which is false for a script that did not
+      compile. Missing dependencies are caught by reading the `[ext_resource]`
+      lines out of the .tscn as text — `ResourceLoader.get_dependencies()`
+      segfaults the engine on 4.7.2.
+
+      All three holes are covered by deliberately breaking each one and watching
+      the check go red. It then caught a real parse error introduced by accident
+      an hour later, which is the first time this harness has failed *before* a
+      suite hung instead of after.
+
+      Two traps found on the way, both worth keeping: re-loading the script that
+      is currently executing with `CACHE_MODE_IGNORE` hangs the VM (and produced
+      a segfault plus bogus "Internal script error" opcodes that looked like
+      engine corruption), and scenes under `devtools/` cannot be instantiated
+      here at all.
 
       - A **GDScript parse error** in the scene's own script: the scene loads
         with no script, `_ready()` never runs, and the harness idles forever
@@ -431,9 +493,29 @@ to retry an experiment there.
         at all. `printerr` is unbuffered, so stderr markers are how you find
         where a headless run actually stopped.
 
-- [ ] **Breakable walls, with a damage animation.** Level geometry that can be
+- [x] **Breakable walls, with a damage animation** (2026-10-12). Level geometry that can be
       destroyed, showing progressive damage as it goes rather than vanishing on
       the last hit.
+
+      Built as `breakable_rects` on `Level`, the option this entry argued for:
+      those cells are skipped when the tilemap is painted and get a body each,
+      while still counting as solid for the neighbour mask so the surrounding
+      tiles join to them. A test asserts no tile is painted underneath, because
+      a leftover tile would be invisible collision inside the hole.
+
+      The damage art is four stages keyed to `health_ratio()`, so the frame is a
+      function of health rather than a clock, and the player can read how much
+      beam is left to spend.
+
+      The shared base this entry asked for exists: `DestructibleBody`, which
+      `cannon.gd` and `breakable_wall.gd` both extend. `created_block.gd` keeps
+      its own copy — it is a `RigidBody2D` and has to be thrown before it is
+      terrain. The beam never noticed the refactor, because it duck-types on
+      `has_method("disintegrate")`.
+
+      Still open from the questions below: enemy fire does **not** break walls
+      (a shot still dies on any solid contact), and walls do not fall when the
+      floor goes. Both were left as decisions rather than guessed at.
 
       **The obstacle is that level terrain is not made of nodes.** `level.gd`
       paints `solid_rects` into a single `TileMapLayer` in `_paint_tiles()`,
@@ -500,10 +582,19 @@ to retry an experiment there.
       brainstorm is this mechanic, and if the beam ever shaves rather than
       destroys, a breakable wall is the surface it shaves.
 
-- [ ] **Remove the Archmage from level 5.** `scenes/levels/level_05.tscn` ends
+- [x] **Removed the Archmage from level 5** (2026-10-12). `scenes/levels/level_05.tscn` ends
       in a boss fight: `BossEarthMage` at (872, 176), 280 HP, `is_boss = true`,
       `display_name = "ARCHMAGE OF STONE"`. A boss duel is a combat climax, and
       Phase 2's climax should be a puzzle, so it goes.
+
+      Gone, along with the things this entry predicted it would drag. The
+      `test_gameplay` assertion was not deleted but **retargeted**: the boss bar
+      is still a working mechanism, so the test now flags an enemy of its own
+      instead of borrowing one from a level — which also stops the assertion
+      breaking every time level 5 is redesigned. A second test asserts level 5
+      has no boss and that its exit is still gated on the remaining mages.
+
+      The HUD boss bar is kept, unused by any level, exactly as argued.
 
       What it drags with it:
       - `devtools/test_gameplay.gd:122` asserts `boss.is_boss` on that node, so
@@ -517,11 +608,18 @@ to retry an experiment there.
         `door_needs_clear = true` by default, so the exit either needs the
         remaining mages to count as the gate or needs the flag turned off.
 
-- [ ] **Rebuild the sandbox as a real prototyping space.**
+- [x] **Rebuilt the sandbox as a real prototyping space** (2026-10-12).
       `scenes/test_level.tscn` is 60x14 tiles — two short floors, three
       ledges, one patrolling ranged enemy and one melee enemy. It was sized for
       "does the beam hit a block", which is not enough room to lay out a physics
       puzzle and watch it play out.
+
+      120x34 tiles, up from 60x14, with `ceiling_headroom` raised from 2 to 12
+      so towers have somewhere to go. Laid out as zones left to right, so
+      experiments do not interfere: spawn and loose blocks, a gap too wide to
+      jump, a breakable wall, a cannon crossfire with cover, an open tower
+      shaft with a breakable pillar, stepped platforms, a fight with potions,
+      and the exit.
 
       Wants:
       - A much larger map. Width is the cheap axis (the camera already clamps to
@@ -541,9 +639,18 @@ to retry an experiment there.
         does not need one, but the note should be settled rather than left
         standing.
 
-- [ ] **Add a reset button to the sandbox.** Testing a physics idea means
+- [x] **Added a reset button to the sandbox** (2026-10-12). Testing a physics idea means
       running it, watching it fall apart, and running it again — right now that
       means going out to the menu and back in through `GameFlow.open_sandbox()`.
+
+      On-screen `Button`, with R as a convenience on top — the button is the
+      interface, because a keyboard-only reset would not survive the touch port.
+      Routed through `GameFlow.open_sandbox()` so it takes the same clean path
+      as every other entry. `focus_mode` is off: a focused button swallows
+      Space, and the first thing anyone does after resetting is jump.
+
+      Sandbox-only by construction — the node lives in `test_level.tscn` and
+      nothing else instances it.
 
       Wants:
       - An on-screen button, not just a key, since Phase 2 is heading to touch
@@ -802,7 +909,13 @@ Not defects — behaviour that works as coded and wants a decision.
       why a melee enemy can end up standing inside you. Worth deciding whether
       that is intended — it currently reads as a bug in motion even though
       nothing is broken.
-- [ ] **Enemies keep attacking a corpse.** `Enemy._physics_process()` chases and
+- [x] **Enemies keep attacking a corpse** (2026-10-12, fixed).
+      `enemy.gd` now drops the player reference when
+      `player.is_dead()`, so the room stops lunging at a body for the frame or
+      two before the death screen lands. Cosmetic as recorded, but it read as
+      the game not having noticed.
+
+      Originally recorded as: `Enemy._physics_process()` chases and
       attacks whatever is in the `player` group without checking whether it is
       dead; `take_damage()` guards the damage, so this is cosmetic only, and it
       lasts the frame or two before the death screen swaps in.
@@ -822,15 +935,37 @@ Not defects — behaviour that works as coded and wants a decision.
       entrance of all five levels: 90 seconds, zero damage, full health. Enemies
       never advance beyond their patrol, so there is no time pressure anywhere and
       a fight can always be disengaged and reset by backing out of `detect_range`.
-- [ ] **No completion screen.** Finishing level 5 returns to the main menu, so a
+- [x] **No completion screen** (2026-10-12, fixed).
+      `scenes/victory_screen.tscn`, built in the same
+      shape as the death screen: a verdict, a line of context, and the two
+      things worth doing next. It also fixes a quieter problem — finishing the
+      run used to be indistinguishable from pressing Esc, because both landed on
+      the main menu.
+
+      Originally recorded as: Finishing level 5 returns to the main menu, so a
       full clear simply stops.
-- [ ] **`hide_health_when_full` is off by default**, so every enemy carries a full
+- [x] **`hide_health_when_full` is off by default** (2026-10-12, now on).
+      Flipped. A bar that only appears once the enemy
+      is hurt is the one worth looking at; five full red bars at once read as a
+      wall of threat rather than as information.
+
+      Originally recorded as: , so every enemy carries a full
       red bar at all times. That default was chosen when levels held two enemies;
       level 5 now holds five, and level 2 shows three full bars at once.
-- [ ] **The sandbox has no exit door**, which makes `door_needs_clear = false` on
+- [x] **The sandbox has no exit door** (2026-10-12, it has one now).
+      `door_needs_clear = false` is no longer dead
+      configuration: the door exists and is deliberately open, because the
+      sandbox exit is a way out rather than an encounter gate. `next_level()`
+      now handles `SANDBOX_INDEX` explicitly and returns to the menu — the
+      index arithmetic reached the menu anyway, but by accident.
+
+      Originally recorded as: , which makes `door_needs_clear = false` on
       it dead configuration.
-- [ ] **A corrupt progress file leaves `unlocked` at whatever it already was**
-      rather than resetting. Harmless, but it is an accident rather than a policy.
+- [x] **A corrupt progress file left `unlocked` at whatever it already was** (2026-10-12, fixed).
+      It resets to 0 now. A save we cannot read is no
+      save, and the value it used to keep was just the autoload's start value.
+
+      Originally recorded as: rather than resetting. Harmless, but it is an accident rather than a policy.
 
 ## Verified working
 

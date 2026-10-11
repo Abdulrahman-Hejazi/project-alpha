@@ -151,7 +151,11 @@ const ALERT_MEMORY := 1.8
 ## Hide the health bar while the enemy is untouched, so a quiet patrol isn't
 ## cluttered with full bars. Off by default: seeing every enemy's health is more
 ## useful than a clean screen while the POC is being tuned.
-@export var hide_health_when_full := false
+## Default on. It was off when a level held two enemies; level 2 shows three
+## full red bars at once and level 5 held five, which reads as a wall of threat
+## rather than as information. A bar that only appears once the enemy is hurt is
+## the thing worth looking at.
+@export var hide_health_when_full := true
 
 signal killed
 ## Boss health as 0..1, for the HUD bar. Emitted regardless of `is_boss`; only
@@ -213,6 +217,12 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var player := get_tree().get_first_node_in_group("player") as Node2D
+	# A corpse is not a target. `take_damage()` already refuses damage once the
+	# player is dead, so this was never a damage bug - but for the frame or two
+	# before the death screen swaps in, every enemy in the room kept lunging at
+	# a body, which reads as the game not having noticed.
+	if player and player.has_method("is_dead") and player.is_dead():
+		player = null
 	# Sight is now line-of-sight, so ducking behind a created wall breaks it.
 	# Alertness outlives the sighting by a beat, otherwise an enemy forgets you
 	# the instant you step behind cover and flips straight back to patrolling.

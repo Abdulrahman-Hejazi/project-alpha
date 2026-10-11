@@ -105,12 +105,21 @@ nothing instances the enemy ones, exactly like the enemy aim arms above.
 |---|---|---|
 | `sprites/objects/cannon.png` | 2 × 24×16 | emplacement; frame 1 is the recoil |
 | `sprites/objects/potion.png` | 4 × 16×16 | health pickup, 4-frame bob |
+| `sprites/objects/breakable_wall.png` | 4 × 16×16 | wall damage stages, frame 0 pristine |
 
 The cannon is drawn in stone and wood rather than gold on purpose: gold is the
 player's Create colour, and a cannon is level furniture the player did not make.
 It is drawn pointing **right** and oriented in-engine, and `cannon.gd` snaps that
 orientation to right angles only — the shot keeps the exact angle, but a freely
 rotated 24×16 sprite resamples into mush.
+
+The breakable wall is keyed to **health, not time**: `breakable_wall.gd` picks
+the frame from `health_ratio()`, so the cracks say how much beam is left to
+spend rather than animating on a clock. The cracks are drawn cumulatively —
+stage N shows every crack up to N — because a crack that moves between frames
+reads as noise rather than as breakage. It is built from the same `stone_face()`
+language as the level tileset so it belongs to the wall it sits in; the dull
+iron band is the only thing that says it can be broken.
 
 The potion is the only red object that glows. Enemies use red for threat, so the
 bob and the highlight are what separate "pick me up" from "this will hurt you".
