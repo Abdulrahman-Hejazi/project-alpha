@@ -35,7 +35,7 @@ hframes = 4
 [node name="AimArm" type="Sprite2D" parent="."]
 position = Vector2(4, -13)
 texture = ExtResource("3_arm")
-hframes = 8
+hframes = 32
 
 [node name="Beam" type="Line2D" parent="."]
 texture_repeat = 2

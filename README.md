@@ -93,9 +93,10 @@ glab release create v0.1.0 'build/windows/<name>.zip#Windows 64-bit' --name '...
 |---|---|
 | A / D (or ← / →) | Move |
 | Space, W, or ↑ | Jump |
-| **Mouse** | Aim — snapped to the 8 directions the art supports |
+| **Mouse** | Aim — snapped to the 32 directions the art supports |
 | Left mouse (or J) | **Create** — throws a block that freezes into permanent terrain on impact |
-| Right mouse (or K) | **Disintegrate** — continuous beam while held; destroys blocks and enemies. Not incoming shots — those are blocked or dodged |
+| Right mouse (or K) | **Disintegrate** — continuous beam while held; destroys blocks and enemies. Not incoming shots — those are walled off, dodged, or parried |
+| Shift (or L, or middle mouse) | **Block** — raises a guard. Both hands are busy while it is up and you move at 40%. A hit inside the first 0.18s is a **perfect block**: no damage, some transmute energy back, and an incoming shot is parried back along your aim |
 
 Dying ends the run: falling out of the level or dropping to zero health shows the
 death screen, which offers **Retry level** or **Back to menu**. There is no
@@ -111,9 +112,11 @@ consumed once, by the next `Player` to enter the tree.
 Transmute energy is *not* carried: it refills on its own in a few seconds, so
 holding it over would only mean standing still at the start of a level.
 
-Recovery between fights is a planned pickup rather than a free reset at the door
-— see *health potions* in `TODO.md`. Until that exists, a run that reaches level
-5 badly hurt may not be winnable, which is the trade the carry is meant to create.
+Recovery between fights is a pickup rather than a free reset at the door:
+`scenes/potion.tscn`. It declines to be consumed at full health — `Player.heal()`
+reports what it actually restored, and a potion that restored nothing stays
+standing — so walking over one you cannot use does not waste it. They are
+placed in the sandbox only so far; level placement is still open in `TODO.md`.
 
 ## Create's limiter: transmute energy
 
@@ -124,7 +127,7 @@ make them: Create spends from a regenerating pool.
 |---|---|---|
 | `max_energy` | 100 | pool size |
 | `create_cost` | 25 | per block — so a full pool is a burst of four |
-| `energy_regen` | 22/s | refill rate — roughly one block every 1.1s sustained |
+| `energy_regen` | 14/s | refill rate — roughly one block every 1.8s sustained |
 | `max_created_blocks` | 24 | **not** a design limit: a perf ceiling well above what the pool allows. Oldest block disintegrates if it is ever hit |
 
 This is the design doc's open "cooldown vs. resource cost vs. object cap" question,

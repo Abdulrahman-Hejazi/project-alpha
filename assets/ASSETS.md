@@ -49,29 +49,71 @@ All sheets are horizontal strips of 24×24 frames.
 - `sprites/enemies/mage_{fire,water,earth,wind}_*.png` — elemental mages, palette
   swaps of one rig so a new element costs one dict entry
 
-## 8-directional aim arms
+## 32-directional aim arms
 
-The doc's 8-way aiming is handled as a **separate arm sprite layered over the
-body**, not baked into every body frame. That keeps body animation and aim
-direction independent, which is what you want when aim is read continuously
-(Disintegrate) and the body is running.
+Aiming is handled as a **separate arm sprite layered over the body**, not baked
+into every body frame. That keeps body animation and aim direction independent,
+which is what you want when aim is read continuously (Disintegrate) and the body
+is running.
 
 - `sprites/player/player_arm_create.png` — gold palm
 - `sprites/player/player_arm_disintegrate.png` — cyan palm
 - `sprites/enemies/human_ranged_arm_aim.png`, `sprites/enemies/mage_*_arm_cast.png`
+  — generated, but nothing instances them yet; `enemy.tscn` has no arm overlay.
 
-8 frames of 16×16, in order: **E, NE, N, NW, W, SW, S, SE** — index directly with
-your snapped 8-way direction. Pivot is the cell centre `(8, 8)`; place that at the
-body's shoulder anchor `(16, 11)` in body-canvas space.
+**32 frames of 16×16**, 11.25° apart, counter-clockwise from east — so frame 0 is
+E, frame 8 is N, frame 16 is W, frame 24 is S. Index directly with your snapped
+direction. Pivot is the cell centre `(8, 8)`; place that at the body's shoulder
+anchor `(16, 11)` in body-canvas space.
+
+A 16×16 cell with a 6px glove radius looks too coarse to carry 32 poses, but it
+does: every frame rasterises to a distinct elbow/glove pixel pair, so no two come
+out identical. Adjacent frames differ by about one pixel, which is what makes a
+sweep read as a sweep rather than as a snap.
+
+The count lives in three places and they must agree, or the arm points somewhere
+the beam does not: `AIM_DIRS` in `assets/tools/pixelforge.py`, `DIR_COUNT` in
+`scripts/player.gd`, and `hframes` on `$AimArm` in `scenes/player.tscn`.
 
 ```gdscript
-const DIRS := [Vector2(1,0), Vector2(1,-1), Vector2(0,-1), Vector2(-1,-1),
-               Vector2(-1,0), Vector2(-1,1), Vector2(0,1), Vector2(1,1)]
+const DIR_COUNT := 32
 
 func aim_index(v: Vector2) -> int:
     # negated: the sheet runs counter-clockwise while Godot's Y axis points down
-    return wrapi(int(round(-v.angle() / (PI / 4))), 0, 8)
+    return wrapi(int(round(-v.angle() / (TAU / float(DIR_COUNT)))), 0, DIR_COUNT)
+
+func frame_dir(frame: int) -> Vector2:
+    return Vector2.RIGHT.rotated(-float(frame) * TAU / float(DIR_COUNT))
 ```
+
+## Guard
+
+`sprites/player/player_block.png` — 2 frames of 24×24. Frame 0 is the braced
+hold, frame 1 breathes, so a held guard does not read as a freeze-frame.
+
+The parry is **not** a third frame. It fires on a 0.18s window and a sheet
+cannot be trusted to land on the right frame that fast, so the perfect-block
+feedback is a modulate flash in `player.gd` instead.
+
+The guard pose lives in the shared `ANIM` table, so every character rig
+generates one — `human_melee_block.png` and the rest. Only the player uses it;
+nothing instances the enemy ones, exactly like the enemy aim arms above.
+
+## Level furniture
+
+| File | Size | Use |
+|---|---|---|
+| `sprites/objects/cannon.png` | 2 × 24×16 | emplacement; frame 1 is the recoil |
+| `sprites/objects/potion.png` | 4 × 16×16 | health pickup, 4-frame bob |
+
+The cannon is drawn in stone and wood rather than gold on purpose: gold is the
+player's Create colour, and a cannon is level furniture the player did not make.
+It is drawn pointing **right** and oriented in-engine, and `cannon.gd` snaps that
+orientation to right angles only — the shot keeps the exact angle, but a freely
+rotated 24×16 sprite resamples into mush.
+
+The potion is the only red object that glows. Enemies use red for threat, so the
+bob and the highlight are what separate "pick me up" from "this will hurt you".
 
 ## Left hand — Create
 

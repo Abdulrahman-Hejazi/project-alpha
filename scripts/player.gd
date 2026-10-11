@@ -1,17 +1,28 @@
 extends CharacterBody2D
-## Alchemist player controller: mouse aim snapped to 8 directions,
-## left hand Create, right hand Disintegrate.
+## Alchemist player controller: mouse aim snapped to 32 directions,
+## left hand Create, right hand Disintegrate, and a guard on `block`.
+##
+## The guard is the third verb and it is a timing mechanic: holding it softens a
+## hit, but the perfect-block window is measured from the *press*, so a held
+## guard stops parrying. A parry costs no health, pays energy back, and turns an
+## incoming shot around (`Projectile._reflect`).
 ##
 ## Art contract (see assets/ASSETS.md):
 ##   body sheets are 24x24 strips, drawn facing right, origin at the feet
-##   aim-arm sheets are 8 frames of 16x16 in sheet order E, NE, N, NW, W, SW, S, SE
+##   aim-arm sheets are DIR_COUNT frames of 16x16, counter-clockwise from east
 ##   the shoulder anchor sits at (4, -13) from the feet origin, mirrored when facing left
 
-# Sheet order, counter-clockwise from east. Index with aim_frame().
-const DIRS: Array[Vector2] = [
-	Vector2(1, 0), Vector2(1, -1), Vector2(0, -1), Vector2(-1, -1),
-	Vector2(-1, 0), Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1),
-]
+## Aim directions, and therefore frames in an aim-arm sheet. Changing this means
+## regenerating the arm strips (`AIM_DIRS` in `assets/tools/pixelforge.py`) and
+## the `hframes` on `$AimArm` in player.tscn - all three have to agree or the arm
+## points somewhere the beam does not.
+##
+## 32 gives 11.25-degree steps. That matters most to Disintegrate: at the 190px
+## beam range an 8-way step skipped ~145px of arc between adjacent angles, so
+## targets simply sat in the gaps. It buys Create less than it looks, because a
+## landed block snaps to the 16px grid either way - what the finer aim changes
+## there is the trajectory, not the resting place.
+const DIR_COUNT := 32
 
 const SHOULDER := Vector2(4, -13)
 const HAND_REACH := 6.0  # matches where the glove is drawn in the aim-arm art
@@ -26,11 +37,13 @@ const BODY_ANIMS := {
 	"jump": {"tex": preload("res://assets/sprites/player/player_jump.png"), "frames": 1, "fps": 1.0},
 	"hurt": {"tex": preload("res://assets/sprites/player/player_hurt.png"), "frames": 1, "fps": 1.0},
 	"cast": {"tex": preload("res://assets/sprites/player/player_cast.png"), "frames": 3, "fps": 12.0},
+	"block": {"tex": preload("res://assets/sprites/player/player_block.png"), "frames": 2, "fps": 4.0},
 }
 
 const ARM_CREATE := preload("res://assets/sprites/player/player_arm_create.png")
 const ARM_DISINTEGRATE := preload("res://assets/sprites/player/player_arm_disintegrate.png")
 const CreatedBlockScene := preload("res://scenes/created_block.tscn")
+const ParryScene := preload("res://scenes/fx_burst.tscn")
 
 @export_group("Movement")
 @export var speed := 110.0
@@ -44,7 +57,12 @@ const CreatedBlockScene := preload("res://scenes/created_block.tscn")
 ## chosen). Blocks stay permanent and uncapped by design - what is limited is how
 ## fast you can make them. The pool affords a burst of four, then paces you.
 @export var max_energy := 100.0
-@export var energy_regen := 22.0  ## per second
+## Per second. Dropped from 22 so the pace after the opening burst is a real
+## constraint rather than a formality: at 22 a block cost 1.1s of waiting, which
+## is short enough to ignore, and a puzzle built around a build budget needs the
+## budget to bite. At 14 it is ~1.8s a block, and a parry (`parry_energy_reward`)
+## is now worth more than a second of standing still.
+@export var energy_regen := 14.0
 @export var create_cost := 25.0
 ## Not a design limit: a ceiling so a very long session can't accumulate
 ## unbounded rigid bodies. Set far above what the energy curve allows in practice.
@@ -58,6 +76,31 @@ const CreatedBlockScene := preload("res://scenes/created_block.tscn")
 @export var hurt_invuln := 0.6
 ## Falling past this Y kills the player. The level sets it from its own bounds.
 @export var fall_kill_y := 400.0
+
+## Verdicts from `guard_against()`, for anything that wants to know how a hit
+## landed. Plain ints rather than an enum so a caller does not need the type.
+const GUARD_NONE := 0
+const GUARD_BLOCK := 1
+const GUARD_PARRY := 2
+
+@export_group("Block (guard)")
+## Damage multiplier while the guard is up but the timing was missed. Not zero:
+## holding block must be worse than timing it, or the perfect window is décor.
+@export var block_damage_mult := 0.3
+## How long after the guard goes up a hit counts as a perfect block. Measured
+## from the press, so it rewards reading the attack rather than holding through
+## it - hold the button and the window has already passed when the hit lands.
+@export var perfect_block_window := 0.18
+## Movement is slowed, not stopped, while guarding. Stopping it makes blocking a
+## commitment the player cannot back out of, which reads as a bug the first time
+## a melee enemy walks into them.
+@export var block_move_mult := 0.4
+## A parry pays energy back. This is the counterweight to the slow regen: the
+## pool paces your building, and reading an attack is how you buy time back.
+@export var parry_energy_reward := 15.0
+## A parried shot is handed to the other side with these applied.
+@export var parry_damage_mult := 1.5
+@export var parry_speed_mult := 1.35
 
 @export_group("Disintegrate (right hand)")
 @export var beam_range := 190.0
@@ -85,11 +128,18 @@ var energy := 0.0
 var _deny_flash := 0.0
 var _invuln := 0.0
 var _hurt_hold := 0.0
+## Seconds since the guard went up, or -1 when it is down. The elapsed time is
+## what decides a parry, so it has to be a clock rather than a flag.
+var _guard_elapsed := -1.0
+var _parry_flash := 0.0
 
 
 signal died
 signal health_changed(current: float, maximum: float)
 signal energy_changed(current: float, maximum: float)
+## Emitted on a perfect block, so the HUD and anything else can react without
+## reaching into the guard clock.
+signal parried
 
 
 func _ready() -> void:
@@ -118,6 +168,8 @@ func _physics_process(delta: float) -> void:
 	_invuln = maxf(0.0, _invuln - delta)
 	_hurt_hold = maxf(0.0, _hurt_hold - delta)
 	_deny_flash = maxf(0.0, _deny_flash - delta)
+	_parry_flash = maxf(0.0, _parry_flash - delta)
+	_update_guard(delta)
 	_regen_energy(delta)
 
 	_move(delta)
@@ -126,12 +178,17 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_aim()
 
-	if Input.is_action_just_pressed("create"):
-		if energy >= create_cost:
-			_do_create()
-		else:
-			_deny_flash = 0.25
-	_do_disintegrate(delta if Input.is_action_pressed("disintegrate") else -1.0)
+	# Both hands are busy holding the guard. That is the cost of blocking, and it
+	# is what stops "hold block and beam" being strictly better than either.
+	if is_blocking():
+		_do_disintegrate(-1.0)
+	else:
+		if Input.is_action_just_pressed("create"):
+			if energy >= create_cost:
+				_do_create()
+			else:
+				_deny_flash = 0.25
+		_do_disintegrate(delta if Input.is_action_pressed("disintegrate") else -1.0)
 
 	_update_anim(delta)
 
@@ -140,7 +197,7 @@ func _physics_process(delta: float) -> void:
 
 func _move(delta: float) -> void:
 	var dir := Input.get_axis("move_left", "move_right")
-	velocity.x = dir * speed
+	velocity.x = dir * speed * (block_move_mult if is_blocking() else 1.0)
 	if not is_on_floor():
 		velocity.y += gravity * delta
 	elif Input.is_action_just_pressed("jump"):
@@ -148,16 +205,23 @@ func _move(delta: float) -> void:
 	move_and_slide()
 
 
-# -------------------------------------------------------------- 8-way aim ---
+# ------------------------------------------------------------ 32-way aim ---
 
-## Snap an arbitrary vector to one of 8 directions and return the sheet frame.
-## Negated angle because the sheet runs counter-clockwise while Godot's Y is down.
+## Snap an arbitrary vector to one of DIR_COUNT directions, and return the frame
+## for it. Negated angle because the sheet runs counter-clockwise while Godot's
+## Y is down.
 static func aim_frame(v: Vector2) -> int:
-	return wrapi(int(round(-v.angle() / (PI / 4.0))), 0, 8)
+	return wrapi(int(round(-v.angle() / (TAU / float(DIR_COUNT)))), 0, DIR_COUNT)
+
+
+## The unit vector a frame index points along - the inverse of aim_frame(). Built
+## by rotation rather than from a table, so DIR_COUNT is the only thing to change.
+static func frame_dir(frame: int) -> Vector2:
+	return Vector2.RIGHT.rotated(-float(frame) * TAU / float(DIR_COUNT))
 
 
 func _update_aim() -> void:
-	# Aim follows the mouse, snapped to the 8 directions the art supports.
+	# Aim follows the mouse, snapped to the DIR_COUNT directions the art supports.
 	# Measured from the shoulder, not the body origin, so the arm points where the
 	# cursor actually is rather than being biased by the sprite's foot pivot.
 	var v := get_local_mouse_position() - arm.position
@@ -167,7 +231,7 @@ func _update_aim() -> void:
 		facing = 1 if v.x > 0.0 else -1
 
 	var frame := aim_frame(v)
-	aim_dir = DIRS[frame].normalized()
+	aim_dir = frame_dir(frame)
 	arm.frame = frame
 
 	body.flip_h = facing < 0
@@ -333,11 +397,89 @@ func _do_disintegrate(delta: float) -> void:
 	impact.frame = int(Time.get_ticks_msec() / 60.0) % 4
 
 
+# ------------------------------------------------------------------ guard ---
+
+func _update_guard(delta: float) -> void:
+	if _dead or not Input.is_action_pressed("block"):
+		_guard_elapsed = -1.0
+		return
+	# 0.0 on the frame the guard goes up, so the parry window is open from the
+	# first frame rather than from the frame after.
+	_guard_elapsed = 0.0 if _guard_elapsed < 0.0 else _guard_elapsed + delta
+
+
+func is_blocking() -> bool:
+	return _guard_elapsed >= 0.0
+
+
+## Inside the perfect-block window. Note this is a function of *when the guard
+## went up*, not of when the hit arrives: a held guard stops parrying.
+func is_parrying() -> bool:
+	return _guard_elapsed >= 0.0 and _guard_elapsed <= perfect_block_window
+
+
+func guard_state() -> int:
+	if is_parrying():
+		return GUARD_PARRY
+	return GUARD_BLOCK if is_blocking() else GUARD_NONE
+
+
+## How an incoming hit landed, applying whatever damage survives the guard.
+## Returns one of GUARD_NONE / GUARD_BLOCK / GUARD_PARRY. A projectile asks this
+## before dealing damage, so that it can reflect itself on a parry; melee does
+## not need to ask, because take_damage() consults the same guard.
+func guard_against(amount: float) -> int:
+	var verdict := guard_state()
+	match verdict:
+		GUARD_PARRY:
+			_on_parried()
+		GUARD_BLOCK:
+			take_damage(amount)
+	return verdict
+
+
+func _on_parried() -> void:
+	_parry_flash = 0.25
+	# A parry is its own mercy window, so a burst cannot punish the recovery.
+	_invuln = maxf(_invuln, hurt_invuln)
+	if energy < max_energy:
+		energy = minf(max_energy, energy + parry_energy_reward)
+		energy_changed.emit(energy, max_energy)
+	var fx := ParryScene.instantiate()
+	get_parent().add_child(fx)
+	fx.global_position = global_position + Vector2(0, -12)
+	parried.emit()
+
+
 # ------------------------------------------------------------------ death ---
+
+## Top up from a pickup. Returns how much was actually restored, so a potion can
+## decline to be consumed at full health rather than evaporating for nothing.
+func heal(amount: float) -> float:
+	if _dead or amount <= 0.0:
+		return 0.0
+	var before := health
+	health = minf(max_health, health + amount)
+	var given := health - before
+	if given > 0.0:
+		health_changed.emit(health, max_health)
+		DamageNumber.spawn(self, global_position + Vector2(0, -26), given,
+			Color(0.42, 0.78, 0.45))
+	return given
+
 
 func take_damage(amount: float) -> void:
 	if _invuln > 0.0 or _dead:
 		return
+	# A parry eats the hit whole; a late guard only softens it. Melee arrives
+	# here directly, so the guard has to be consulted here rather than only in
+	# guard_against() - otherwise blocking would work on shots and not on fists.
+	match guard_state():
+		GUARD_PARRY:
+			_on_parried()
+			return
+		GUARD_BLOCK:
+			amount *= block_damage_mult
 	_invuln = hurt_invuln
 	_hurt_hold = 0.25
 	health -= amount
@@ -379,8 +521,12 @@ func _set_anim(name: String) -> void:
 
 
 func _update_anim(delta: float) -> void:
+	# The guard outranks everything but being hit: it is a held state, and a
+	# player who is blocking while airborne is still blocking.
 	if _hurt_hold > 0.0:
 		_set_anim("hurt")
+	elif is_blocking():
+		_set_anim("block")
 	elif _cast_hold > 0.0:
 		_set_anim("cast")
 	elif not is_on_floor():
@@ -392,6 +538,14 @@ func _update_anim(delta: float) -> void:
 
 	# blink while the mercy window is running so the state is visible
 	body.modulate.a = 0.45 if _invuln > 0.0 and int(_invuln * 20.0) % 2 == 0 else 1.0
+	# A parry is a frame-perfect read, so it needs to be legible after the fact:
+	# flash toward the cyan the beam uses, then decay back.
+	if _parry_flash > 0.0:
+		body.modulate = Color(0.6, 1.5, 1.6, body.modulate.a)
+	elif body.modulate.r != 1.0 or body.modulate.g != 1.0:
+		var a2 := body.modulate.a
+		body.modulate = Color.WHITE.lerp(body.modulate, 0.6)
+		body.modulate.a = a2
 
 	var a: Dictionary = BODY_ANIMS[_anim]
 	_anim_time += delta

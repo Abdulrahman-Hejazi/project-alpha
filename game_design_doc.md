@@ -114,3 +114,33 @@ CreatedObjects/
   the base two hands — the doc's "at least one unlockable ability" is not built.
 - Whether the elemental roster stays at four, and how elements map to levels beyond
   the POC's five.
+
+## Superseded by the build (2026-10-11)
+
+This document records decisions as they were taken, so the text above is left as
+written rather than edited to match the code. Where the build has since moved,
+the change is recorded here instead. `TODO.md` carries the reasoning in full.
+
+- **8-directional aiming is now 32-directional.** Three places above specify 8
+  (Create, Disintegrate, and the implementation note about snapping "to the
+  nearest of 8 directions"). The step is 11.25°. The reason is Disintegrate:
+  at the 190px beam range an 8-way step skipped roughly 145px of arc between
+  adjacent angles, so targets sat in the gaps the player could not aim into.
+  Create gained less, because a landed block snaps to the 16px grid regardless.
+
+- **Transmute energy regen is 14/s, not +22/s.** The decision above — resource
+  cost over cooldown or object cap — stands, and so do the pool size (100) and
+  the per-block cost (25). Only the refill rate moved, to make the pace after
+  the opening burst of four a real constraint: ~1.8s a block rather than 1.1s.
+
+- **A third hand ability exists: Block.** Not in this document at all. Holding
+  the guard slows movement and occupies both hands; a hit inside the first
+  0.18s is a perfect block, which takes no damage, refunds transmute energy and
+  parries an incoming shot back along the player's aim. It is the third answer
+  to enemy fire alongside this doc's two (wall it off, or dodge).
+
+- **The project is turning toward a physics puzzle game on mobile.** The
+  five-level combat structure above is Phase 1 and is built. Phase 2 reframes
+  combat as one obstacle among several, adds cannons (fixed emplacements that
+  fire on a clock) and health potions, and targets Android. That direction is
+  not a decision this document took, and it is recorded in `TODO.md`.

@@ -20,6 +20,9 @@ func _ready() -> void:
 	await _test_tutorial_gap()
 	await _test_every_enemy_is_reachable()
 	await _test_levels_are_traversable()
+	await _test_guard_and_parry()
+	await _test_cannon()
+	await _test_potion()
 	print("TEST RESULT failures=", _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -328,3 +331,177 @@ func _hold(frames: int, held: Array = [], tap: Array = []) -> void:
 		await get_tree().physics_frame
 	for a in held:
 		Input.action_release(a)
+
+
+# ------------------------------------------------- block, parry and pickups ---
+#
+# The guard is a timing mechanic, so every claim here is about *when* rather
+# than what: the parry window is measured from the press, which means holding
+# the button has to stop parrying. Input is driven through Input.action_press
+# so the real `_update_guard()` clock runs, rather than poking `_guard_elapsed`.
+
+func _press(action: String) -> void:
+	Input.action_press(action)
+
+
+func _release(action: String) -> void:
+	Input.action_release(action)
+
+
+func _test_guard_and_parry() -> void:
+	print("the guard blocks, and a well-timed guard parries")
+	var level := await _open("res://scenes/levels/level_01.tscn")
+	var player: Node = get_tree().get_first_node_in_group("player")
+
+	# --- unguarded baseline -------------------------------------------------
+	player.health = 100.0
+	player.take_damage(20.0)
+	_ok(is_equal_approx(player.health, 80.0), "an unguarded hit lands in full")
+
+	# --- guard up, timing missed -------------------------------------------
+	_press("block")
+	await get_tree().physics_frame
+	_ok(player.is_blocking(), "holding the action raises the guard")
+	# Run past the perfect window so this is a plain block, not a parry.
+	for i in 20:
+		await get_tree().physics_frame
+	_ok(not player.is_parrying(),
+		"the parry window closes while the guard is still held")
+	player.health = 100.0
+	player._invuln = 0.0
+	player.take_damage(20.0)
+	var blocked: float = 100.0 - player.health
+	_ok(blocked < 20.0 and blocked > 0.0,
+		"a late guard softens the hit but does not erase it (%.1f of 20)" % blocked)
+
+	# --- the hands are busy -------------------------------------------------
+	var before: float = player.energy
+	player._blocks.clear()
+	Input.action_press("create")
+	await get_tree().physics_frame
+	Input.action_release("create")
+	_ok(is_equal_approx(player.energy, before),
+		"Create is refused while the guard is up")
+
+	# --- perfect block ------------------------------------------------------
+	_release("block")
+	await get_tree().physics_frame
+	_press("block")
+	await get_tree().physics_frame
+	_ok(player.is_parrying(), "a fresh guard is inside the perfect window")
+	player.health = 100.0
+	player._invuln = 0.0
+	player.energy = 0.0
+	player.take_damage(20.0)
+	_ok(is_equal_approx(player.health, 100.0), "a parry takes no damage at all")
+	_ok(player.energy > 0.0,
+		"a parry pays transmute energy back (%.0f)" % player.energy)
+	_release("block")
+	await get_tree().physics_frame
+	await _close(level)
+
+	await _test_parry_reflects()
+
+
+## The payload of the mechanic: a parried shot has to change sides, not just
+## expire. Driven by walking a real projectile into the player rather than by
+## calling _reflect() directly, so the Area2D handoff is what gets tested.
+func _test_parry_reflects() -> void:
+	print("a parried shot changes sides")
+	var level := await _open("res://scenes/levels/level_01.tscn")
+	var player: Node = get_tree().get_first_node_in_group("player")
+	# aim_dir cannot be forced here: _update_aim() rewrites it from the mouse
+	# every physics frame, and headless has no cursor, so it points at wherever
+	# the origin sits. That is fine - the contract is "the shot leaves along the
+	# player's aim", not "the shot leaves to the right" - so the assertion below
+	# compares against the live aim rather than a direction chosen by the test.
+
+	var shot: Projectile = load("res://scenes/projectile.tscn").instantiate()
+	shot.configure(load("res://assets/sprites/projectiles/bullet.png"), 2,
+		Vector2.LEFT, 10.0, 120.0)
+	level.add_child(shot)
+	# Start it just to the right of the player, flying left into them.
+	shot.global_position = player.global_position + Vector2(14, -8)
+	var before_damage := shot.damage
+
+	_press("block")
+	await get_tree().physics_frame
+	_ok(player.is_parrying(), "the guard is inside the window when it arrives")
+	player.health = 100.0
+	player._invuln = 0.0
+	for i in 12:
+		await get_tree().physics_frame
+		if shot.collision_mask == Projectile.REFLECTED_MASK:
+			break
+	_release("block")
+
+	_ok(is_instance_valid(shot), "the shot survives a parry instead of bursting")
+	if is_instance_valid(shot):
+		_ok(shot.collision_mask == Projectile.REFLECTED_MASK,
+			"it is re-masked onto enemies and off the player (%d)" % shot.collision_mask)
+		_ok(shot.direction.is_equal_approx(player.aim_dir),
+			"it leaves along the parrying player's aim %s, not back the way it came (%s)"
+				% [player.aim_dir, shot.direction])
+		_ok(shot.damage > before_damage,
+			"a parried shot hits harder (%.1f -> %.1f)" % [before_damage, shot.damage])
+	_ok(is_equal_approx(player.health, 100.0), "the parry cost no health")
+	await _close(level)
+
+
+func _test_cannon() -> void:
+	print("a cannon fires on its own clock and can be beamed")
+	var level := await _open("res://scenes/test_level.tscn")
+	var cannon: Node = level.get_node("CannonRight")
+	_ok(cannon != null, "the sandbox has a cannon")
+
+	for p in get_tree().get_nodes_in_group("projectile"):
+		p.queue_free()
+	await get_tree().physics_frame
+
+	# It must fire with nobody watching: that is what separates it from an enemy.
+	var player: Node = get_tree().get_first_node_in_group("player")
+	player.global_position = Vector2(400, -400)
+	# Counted in physics frames, not seconds: get_process_delta_time() is 0.0
+	# headless, because there are no render frames to measure. Accumulating it
+	# gives a loop that never advances and so never times out.
+	var budget := int(cannon.fire_interval * 1.5 / get_physics_process_delta_time())
+	while budget > 0 and get_tree().get_nodes_in_group("projectile").is_empty():
+		await get_tree().physics_frame
+		budget -= 1
+	_ok(not get_tree().get_nodes_in_group("projectile").is_empty(),
+		"it fired without the player in the room")
+
+	_ok(cannon.has_method("disintegrate"), "it answers to the right hand")
+	cannon.disintegrate(9999.0)
+	await get_tree().process_frame
+	_ok(not is_instance_valid(cannon), "a beamed cannon is destroyed")
+	await _close(level)
+
+
+func _test_potion() -> void:
+	print("a potion heals, and declines when there is nothing to heal")
+	var level := await _open("res://scenes/test_level.tscn")
+	var player: Node = get_tree().get_first_node_in_group("player")
+	var potion: Node = level.get_node("PotionLow")
+	_ok(potion != null, "the sandbox has a potion")
+
+	# Full health: the pickup must survive being walked over.
+	player.health = player.max_health
+	_ok(is_equal_approx(player.heal(40.0), 0.0),
+		"heal() reports nothing restored at full health")
+	player.global_position = potion.global_position
+	for i in 4:
+		await get_tree().physics_frame
+	_ok(is_instance_valid(potion),
+		"the potion is still standing after a full-health player walks over it")
+
+	# Hurt: it should be consumed and the health capped at max.
+	player.global_position = Vector2(400, -400)
+	await get_tree().physics_frame
+	player.health = 20.0
+	var given: float = player.heal(1000.0)
+	_ok(is_equal_approx(player.health, player.max_health),
+		"a big heal is capped at max health")
+	_ok(is_equal_approx(given, 80.0),
+		"heal() reports what it actually restored (%.0f)" % given)
+	await _close(level)

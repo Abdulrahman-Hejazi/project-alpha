@@ -2,12 +2,20 @@ extends Area2D
 class_name Projectile
 ## Enemy shot. Deliberately fragile: it dies on any solid contact, which is what
 ## makes the design doc's two counters work - Create a wall to eat it, or
-## Disintegrate it out of the air.
+## Disintegrate it out of the air. A third counter is the guard: a perfectly
+## timed block parries the shot and sends it back (see `_reflect`).
 ##
 ## Most shots fly straight. Earth mages lob theirs, so a shot can carry its own
 ## gravity and arc over cover; the firing enemy solves the launch angle.
 
 const DebrisScene := preload("res://scenes/fx_burst.tscn")
+
+## Layers a parried shot hits: terrain (1) + enemies (4) + landed blocks (8).
+## The player layer (2) is dropped, so a reflected shot cannot come back at the
+## hand that turned it. Note this is also the only projectile in the game that
+## collides with enemies at all - `projectile.tscn` masks the enemy layer out,
+## which is why an ordinary enemy shot passes through its own allies.
+const REFLECTED_MASK := 13
 
 @export var speed := 150.0
 @export var damage := 10.0
@@ -71,9 +79,46 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node) -> void:
+	# Ask a guarding target how the hit landed before dealing it. A parry turns
+	# the shot around instead of consuming it, which is the only way a shot ever
+	# changes sides.
+	if body.has_method("guard_against"):
+		match body.guard_against(damage):
+			2:  # Player.GUARD_PARRY
+				_reflect(body)
+				return
+			1:  # Player.GUARD_BLOCK - damage was applied by the guard
+				_burst()
+				return
 	if body.has_method("take_damage"):
 		body.take_damage(damage)
 	_burst()
+
+
+## Hand this shot to the other side. Aimed along the parrying node's own aim
+## where it has one, so a parry is a throw rather than a bounce - reading the
+## attack is half the skill and placing the answer is the other half.
+func _reflect(by: Node) -> void:
+	var dir := -direction
+	if "aim_dir" in by:
+		dir = by.aim_dir
+	direction = dir.normalized()
+	if "parry_speed_mult" in by:
+		speed *= by.parry_speed_mult
+	if "parry_damage_mult" in by:
+		damage *= by.parry_damage_mult
+	# A parried lob flies straight. An arcing shot solved its angle for a target
+	# that is no longer where it is going, so keeping the arc would mostly mean
+	# dropping the shot at the player's feet.
+	fall_accel = 0.0
+	_velocity = direction * speed
+	_life = lifetime
+	_face(direction)
+	sprite.modulate = Color(0.6, 1.4, 1.5)
+	# Swap which side it can hit: enemies in, the player out. Deferred because an
+	# Area2D cannot be re-masked inside its own signal callback - the physics
+	# server is mid-flush, exactly as created_block.gd documents for freezing.
+	set_deferred("collision_mask", REFLECTED_MASK)
 
 
 ## Incoming fire is no longer something the right hand can erase. The beam's cast

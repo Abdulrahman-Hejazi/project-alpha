@@ -1,10 +1,12 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/level.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://assets/tiles/tileset_stone.tres" id="2_tileset"]
 [ext_resource type="Texture2D" path="res://assets/tiles/bg_brick.png" id="3_bg"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="4_player"]
 [ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="5_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/cannon.tscn" id="6_cannon"]
+[ext_resource type="PackedScene" path="res://scenes/potion.tscn" id="7_potion"]
 
 [node name="Sandbox" type="Node2D"]
 script = ExtResource("1_script")
@@ -38,3 +40,30 @@ sprite_set = "human_ranged"
 position = Vector2(288, 128)
 behavior = 1
 sprite_set = "human_melee"
+
+[node name="CannonRight" parent="." instance=ExtResource("6_cannon")]
+position = Vector2(72, 120)
+fire_interval = 2.2
+projectile_damage = 8.0
+
+[node name="CannonLeft" parent="." instance=ExtResource("6_cannon")]
+position = Vector2(856, 120)
+aim_degrees = 180.0
+fire_interval = 2.2
+phase = 1.1
+projectile_damage = 8.0
+
+[node name="CannonLob" parent="." instance=ExtResource("6_cannon")]
+position = Vector2(560, 72)
+aim_degrees = 200.0
+fire_interval = 3.0
+projectile_gravity = 220.0
+shot = "orb_earth"
+projectile_damage = 10.0
+
+[node name="PotionLow" parent="." instance=ExtResource("7_potion")]
+position = Vector2(336, 112)
+
+[node name="PotionLedge" parent="." instance=ExtResource("7_potion")]
+position = Vector2(760, 24)
+heal_amount = 50.0

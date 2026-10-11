@@ -413,6 +413,15 @@ ANIM = {
         up(-1, fa=(2, -2)),
         up(0, fa=(1, -1)),
     ],
+    # Guard: weight dropped a pixel, head tucked, front arm hauled back across
+    # the chest and raised. Frame 0 is the braced hold and frame 1 breathes, so
+    # a held block does not read as a freeze-frame. The parry flash is a
+    # modulate in-engine, not a third frame - it has to fire on a 0.18s window
+    # and a sheet cannot be trusted to land on the right frame that fast.
+    "block": [
+        up(1, head=(0, 1), fa=(-3, -1), ba=(-2, 0), bl=(-1, 0), fl=(1, 0)),
+        up(1, head=(0, 1), fa=(-3, 0), ba=(-2, 0), bl=(-1, 0), fl=(1, 0)),
+    ],
 }
 
 
@@ -426,35 +435,35 @@ def character_sheets(name, spec, outdir):
     return made
 
 
-# -------------------------------------------------- 8-directional aim arms ---
+# ------------------------------------------------- 32-directional aim arms ---
 #
-# The doc's 8-way aiming works best as a separate arm sprite layered over the
-# body, rather than baking 8 arms into every body frame. One 16x16 cell per
-# direction, pivot dead centre (8, 8) -> place at the body's SHOULDER anchor.
+# Aiming is handled as a separate arm sprite layered over the body, rather than
+# baking the arms into every body frame. One 16x16 cell per direction, pivot
+# dead centre (8, 8) -> place at the body's SHOULDER anchor.
+#
+# 32 directions, 11.25 degrees apart, counter-clockwise from east. The step is
+# finer than the 16px cell obviously supports, but it does survive rasterising:
+# at the 6px glove radius every one of the 32 frames lands a distinct
+# elbow/glove pixel pair, so no two frames come out identical. Neighbouring
+# frames differ by about a pixel, which is what makes the aim read as a sweep
+# rather than as a snap.
 
-DIRS = [
-    ("e",  (1, 0)),
-    ("ne", (1, -1)),
-    ("n",  (0, -1)),
-    ("nw", (-1, -1)),
-    ("w",  (-1, 0)),
-    ("sw", (-1, 1)),
-    ("s",  (0, 1)),
-    ("se", (1, 1)),
-]
+AIM_DIRS = 32
 
 AIM_W = AIM_H = 16
 AIM_PIVOT = (8, 8)
 
 
 def aim_arm(sleeve, sleeve_sh, glove, glow):
-    """One 8-frame strip: an arm extended along each of the 8 aim directions."""
+    """One AIM_DIRS-frame strip: an arm extended along each aim direction."""
     frames = []
-    for _, (dx, dy) in DIRS:
+    for i in range(AIM_DIRS):
+        # negated angle: the sheet runs counter-clockwise while the engine's Y
+        # axis points down, so frame i is i steps clockwise in image space.
+        th = -i * (2.0 * math.pi / AIM_DIRS)
         im = new(AIM_W, AIM_H)
         cx, cy = AIM_PIVOT
-        n = math.hypot(dx, dy)
-        ux, uy = dx / n, dy / n
+        ux, uy = math.cos(th), math.sin(th)
         ex, ey = cx + ux * 6, cy + uy * 6
         # upper arm reads darker, forearm lighter -> cheap sense of volume
         line(im, cx, cy, cx + ux * 3, cy + uy * 3, P[sleeve_sh], thick=3)
@@ -507,6 +516,65 @@ def created_floor():
         vline(im, i, 5, 6, P["stone_d"])
         px(im, i, 2, P["gold_hi"])
     return outline(im)
+
+
+def cannon():
+    """24x16, 2 frames: idle, then recoiled. Drawn pointing RIGHT and flipped or
+    rotated in-engine, same contract as every other directional sprite here.
+
+    Built out of the stone/brown language rather than the gold one on purpose:
+    gold is the player's Create colour, and a cannon is level furniture the
+    player did not make. It is destructible, so it carries the stone body that
+    the Disintegrate beam is already taught to eat."""
+    frames = []
+    for recoil in (0, 2):
+        im = new(24, 16)
+        # carriage: a squat wooden block the barrel sits on
+        rect(im, 2, 10, 13, 5, P["brown"])
+        hline(im, 2, 10, 13, P["brown_hi"])
+        hline(im, 2, 14, 13, P["brown_sh"])
+        for i in range(3, 15, 4):
+            vline(im, i, 11, 3, P["brown_sh"])
+        # barrel, shifted back on the recoil frame
+        bx = 5 - recoil
+        rect(im, bx, 4, 15, 7, P["stone_m"])
+        hline(im, bx, 4, 15, P["stone_h"])
+        hline(im, bx, 10, 15, P["stone_d"])
+        # reinforcing bands
+        for i in (bx + 3, bx + 9):
+            vline(im, i, 4, 7, P["stone_l"])
+        # muzzle ring and bore
+        vline(im, bx + 14, 3, 9, P["stone_h"])
+        rect(im, bx + 12, 6, 2, 3, P["void"])
+        # breech glow: the charge sitting in the chamber reads as "armed"
+        glow = "red_hi" if recoil else "red"
+        disc(im, bx + 2, 7, 1.6, P[glow])
+        frames.append(outline(im))
+    return strip(frames, 24, 16)
+
+
+def potion():
+    """16x16, 4 frames of a slow bob. A pickup has to read as collectable from
+    across a room, so it is the only red object that glows: enemies use red for
+    threat, and the bob plus the highlight are what separate the two."""
+    frames = []
+    for i, dy in enumerate((0, -1, 0, 1)):
+        im = new(16, 16)
+        y = 4 + dy
+        # flask body
+        disc(im, 8, y + 6, 4.2, P["red_sh"])
+        disc(im, 8, y + 6, 3.4, P["red"])
+        disc(im, 7, y + 5, 1.4, P["red_hi"])
+        # neck and cork
+        rect(im, 7, y + 1, 3, 3, P["red_sh"])
+        rect(im, 6, y - 1, 5, 2, P["brown"])
+        hline(im, 6, y - 1, 5, P["brown_hi"])
+        # liquid line, so it reads as a container rather than a ball
+        hline(im, 5, y + 5, 7, P["red_hi"])
+        # sparkle, offset per frame so the bob reads even against a flat wall
+        px(im, 11 if i % 2 else 4, y + 3, P["white"])
+        frames.append(outline(im))
+    return strip(frames, 16, 16)
 
 
 def create_form_anim():
@@ -1067,6 +1135,10 @@ def main():
     save(transmute_circle_anim(), "sprites", "fx", "transmute_circle.png")
     save(door_frames(), "sprites", "objects", "door.png")
 
+    print("level furniture")
+    save(cannon(), "sprites", "objects", "cannon.png")
+    save(potion(), "sprites", "objects", "potion.png")
+
     print("disintegrate fx (right hand)")
     save(beam_core(), "sprites", "fx", "beam_core.png")
     save(beam_muzzle(), "sprites", "fx", "beam_muzzle.png")
@@ -1092,9 +1164,10 @@ def main():
 
 
 PREVIEW_ROWS = [
-    ("player idle / run / cast", ["sprites/player/player_idle.png",
-                                  "sprites/player/player_run.png",
-                                  "sprites/player/player_cast.png"]),
+    ("player idle / run / cast / block", ["sprites/player/player_idle.png",
+                                          "sprites/player/player_run.png",
+                                          "sprites/player/player_cast.png",
+                                          "sprites/player/player_block.png"]),
     ("player aim arms  create // disintegrate",
      ["sprites/player/player_arm_create.png",
       "sprites/player/player_arm_disintegrate.png"]),
@@ -1114,6 +1187,9 @@ PREVIEW_ROWS = [
       "sprites/objects/created_form.png",
       "sprites/objects/created_wall.png",
       "sprites/objects/created_floor.png"]),
+    ("level furniture: cannon, potion",
+     ["sprites/objects/cannon.png",
+      "sprites/objects/potion.png"]),
     ("disintegrate: beam, muzzle, impact, debris",
      ["sprites/fx/beam_core.png", "sprites/fx/beam_muzzle.png",
       "sprites/fx/beam_impact.png", "sprites/fx/debris.png"]),
