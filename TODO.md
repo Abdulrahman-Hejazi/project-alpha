@@ -721,6 +721,84 @@ to retry an experiment there.
         reason. Whatever ships needs the MIT notice reachable from inside the
         app, since there is no sibling `licenses/` folder on a phone.
 
+## Sandbox test pass (2026-10-12)
+
+`devtools/qa_sandbox.tscn` is an adversarial pass over the sandbox specifically.
+It exists because `test_gameplay` asks whether the sandbox *contains* each
+mechanic, and that is not the question a level gets wrong — the question is
+whether each one can be used from where the player is standing. It drives real
+input and real physics, and reports BLOCKED separately from FAIL, because a zone
+the player cannot get through makes everything downstream unreachable.
+
+It is now 24 pass / 0 fail / 0 blocked. It found four defects on the first run,
+three of them mine from the session that built this, and one of them serious.
+
+- [x] **Cannons fired shots that travelled 0px** (2026-10-12). Every cannon in
+      the game, since the day they were added. `muzzle_offset = 14.0` put the
+      shot's edge exactly tangent to the cannon's own 22x14 collider, and a
+      cannon is terrain (layer 1), which this projectile's mask includes — so
+      the shot registered its own barrel and burst on frame one.
+
+      **The existing test passed anyway**, which is the part worth remembering.
+      It asserted that a projectile *existed*, and one did, for a single frame.
+      "A projectile appeared" and "the cannon threatens anything" are different
+      claims, and only the first was ever checked. Both suites now measure how
+      far a shot actually travels (70px to the player, where it should be).
+
+      The real fix is `Projectile.ignore_body`, a collision exception for
+      whatever fired the shot — the same exception `created_block.gd` carries
+      for its thrower, and for the same reason. The offset was nudged to 16.0
+      for the muzzle flash, but geometry is no longer what keeps a cannon from
+      shooting itself. Enemy shots never needed this: their mask excludes the
+      enemy layer entirely.
+
+- [x] **The sandbox's gap was impassable, blocking seven of its eight zones**
+      (2026-10-12). An 8-tile bottomless hole, against a 4-tile running jump.
+      Measured both: the jump lands in the hole, and a block thrown flat across
+      it never freezes, because a created block needs a solid impact to land on
+      and there was nothing down there to hit. All four test blocks fell to the
+      kill plane. Everything past zone 1 was unreachable by normal play.
+
+      The ditch has a floor at y=33 now, so blocks land in it and crossing is a
+      build problem. A separate 2-tile bottomless slot at x=76..77 is the
+      disposal pit — narrow enough to jump, so it is a tool rather than a wall.
+
+- [x] **A parried shot was destroyed if it touched anything else that frame**
+      (2026-10-12). `body_entered` fires once per body, and the mask swap in
+      `_reflect()` is deferred, so a shot parried while also in contact with
+      terrain was reflected by the first call and burst by the second. Parrying
+      with your back to a wall destroyed the shot instead of returning it.
+      `Projectile` now latches `_reflected` for the rest of the frame.
+
+- [x] **A target block occupied the same cell as the ledge potion**
+      (2026-10-12). `target_cells` had a block at tile (95, 21) and
+      `PotionLedge` sat at (1528, 344), which is the same cell. The block landed
+      first, so the potion was inside terrain: unreachable, and the block also
+      blocked the ledge. Moved apart.
+
+Three probe bugs are worth recording too, because each one made the probe
+**pass on nothing**, which is the failure mode this project keeps meeting:
+
+- Forcing `player.aim_dir` does not work. `_update_aim()` rewrites it from the
+  mouse every physics frame and headless has no cursor, so the first bridge test
+  threw four blocks up-left and counted them landing safely behind the player as
+  a successful bridge. Blocks are launched directly now.
+- Taking `shots[0]` from the projectile group picked whichever shot happened to
+  be first, usually another cannon's and usually already expiring. The tracked
+  shot never arrived, the guard never went up, and the health and energy
+  assertions passed on a parry that had not happened — the "refunded" energy
+  was ordinary regen. The probe now selects the shot at a named cannon's muzzle
+  and refuses to evaluate the parry assertions without contact.
+- The parry window is 0.18s, so raising the guard 34px from a 150 px/s shot
+  tested a plain block, not a parry; and the deferred mask swap means sampling
+  one frame after the guard rises reads un-reflected. The threshold is 18px and
+  the mask is polled rather than sampled.
+
+Also fixed while here: the probe killed the player to test the kill plane, and
+a player death calls `GameFlow.player_died()`, which changes scene and frees the
+level underneath the probe, taking every later assertion with it. It drops a
+block into the disposal slot instead.
+
 ## Release
 
 The repo lives at `gitlab.com/Hejazi101/project-alpha-poc`, **public and
