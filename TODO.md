@@ -2,8 +2,8 @@
 
 ## Open tasks at a glance
 
-Snapshot taken 2026-10-12: **14 open, 40 done.** This is an index, not a second
-source of truth {EM} every entry below is written out in full further down, and
+Snapshot taken 2026-10-12: **14 open, 44 done.** This is an index, not a second
+source of truth — every entry below is written out in full further down, and
 this list has to be updated by hand when one is closed. If it ever disagrees
 with the body of the file, the body wins.
 
@@ -42,8 +42,8 @@ queue. Each works as coded; what is open is whether it should.
 | 10 | Created blocks can seal your own exit |
 | 11 | The player and enemies do not collide |
 | 12 | A block landed in your own cell shoves you sideways out of it |
-| 13 | Every room is passive until you walk into it {EM} *cannons answer this where they are placed; only the sandbox has them* |
-| 14 | Level placement for health potions {EM} *the pickup works; where they belong in levels 1-5 is balance* |
+| 13 | Every room is passive until you walk into it — *cannons answer this where they are placed; only the sandbox has them* |
+| 14 | Level placement for health potions — *the pickup works; where they belong in levels 1-5 is balance* |
 
 ### Where to start
 
@@ -52,71 +52,6 @@ sandbox is now a place to try the puzzle ideas in the brainstorm below, and the
 cheapest next step is to build one of the no-new-code puzzles there and find out
 whether it is fun. If it is, the loose-crate decision under "The decision that
 blocks the others" is what unlocks the rest.
-
-## Phase 2 — mobile, and a physics puzzle game (7 open, 6 done)
-
-| # | Task | One-line reason it is still open |
-|---|---|---|
-| 1 | `check_project` reports `failures=0` through fatal errors | the harness lies rather than fails; cost time twice in one session |
-| 2 | Breakable walls, with a damage animation | level terrain is a `TileMapLayer`, not nodes, so a tile cannot carry health |
-| 3 | Remove the Archmage from level 5 | drags a `test_gameplay` assertion and the HUD boss bar with it |
-| 4 | Rebuild the sandbox as a real prototyping space | 60x14 tiles is too small to lay out a physics puzzle and watch it play out |
-| 5 | Add a reset button to the sandbox | must be on-screen, not a keybind, to survive the touch port |
-| 6 | Name the game | `config/name` is still `"project alpha"`; gates the Android package name |
-| 7 | Android export preset and `.apk` | no preset exists; needs a release keystore that can never be lost |
-
-### Release (1 open, 3 done)
-
-| # | Task | One-line reason it is still open |
-|---|---|---|
-| 8 | Write the front-page README | still an engineering document; no pitch, no screenshot, and nothing on cannons or Phase 2 |
-
-### Art (2 open)
-
-| # | Task | One-line reason it is still open |
-|---|---|---|
-| 9 | Replace the placeholder sprites with real pixel art | everything in `assets/` is procedurally generated and labelled placeholder |
-| 10 | The UI font is generated too | a 5x7 bitmap face from `pixelforge.py` |
-
-### Balance (1 open)
-
-| # | Task | One-line reason it is still open |
-|---|---|---|
-| 11 | The stat pass is a first pass, not a balanced one | numbers exist and are self-consistent; none of them are playtested |
-
-### Observations from testing (9 open)
-
-| # | Task |
-|---|---|
-| 12 | Created blocks can seal your own exit |
-| 13 | The player and enemies do not collide |
-| 14 | Enemies keep attacking a corpse |
-| 15 | A block landed in your own cell shoves you sideways out of it |
-| 16 | Every room is passive until you walk into it — *partly answered by cannons, sandbox only* |
-| 17 | No completion screen after level 5 |
-| 18 | `hide_health_when_full` is off by default |
-| 19 | The sandbox has no exit door |
-| 20 | A corrupt progress file leaves `unlocked` at whatever it already was |
-
-### Design decisions still open (4 open)
-
-| # | Task |
-|---|---|
-| 21 | No unlockable ability beyond the base two hands |
-| 22 | Enemy cover is opportunistic, not planned |
-| 23 | Melee enemies still have exactly one move |
-| 24 | No audio at all |
-
-### Where to start
-
-**#1 before anything else.** It is the task that makes every other task's
-verification trustworthy: until `check_project` fails when the project does not
-load, a green suite is not evidence. Everything below it is ordinary work;
-that one is the measuring instrument.
-
-After that the Phase 2 groundwork reads in order — **#3, #4, #5** — because the
-sandbox is where the puzzle ideas get tried, and **#2** is the first new
-mechanic that wants somewhere to be tried in.
 
 ## Phase 2 — mobile, and a physics puzzle game
 
