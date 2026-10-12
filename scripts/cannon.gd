@@ -37,9 +37,12 @@ var shot := "bullet"
 @export var projectile_speed := 150.0
 ## px/s^2 on the shot. Non-zero arcs it, so a cannon can lob over cover.
 @export var projectile_gravity := 0.0
-## Distance from the centre the shot is born at, so it clears the cannon's own
-## collider instead of dying on it the frame it spawns.
-@export var muzzle_offset := 14.0
+## Distance from the centre the shot is born at. The shot also carries a
+## collision exception for this cannon (`Projectile.ignore_body`), which is what
+## actually stops it bursting on its own barrel - at 14.0 the shot's edge sat
+## exactly tangent to the collider and every cannon fired shots that died
+## instantly. The offset is now only about where the muzzle flash looks right.
+@export var muzzle_offset := 16.0
 
 var _t := 0.0
 var _recoil := 0.0
@@ -83,6 +86,7 @@ func _fire() -> void:
 	var shot_node: Area2D = ProjectileScene.instantiate()
 	shot_node.configure(SHOTS[shot], SHOT_FRAMES[shot], dir,
 		projectile_damage, projectile_speed, projectile_gravity)
+	shot_node.ignore_body = self  # set before add_child, so _ready() sees it
 	shot_node.global_position = global_position + dir * muzzle_offset
 	get_parent().add_child(shot_node)
 	sprite.frame = 1

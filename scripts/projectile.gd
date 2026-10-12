@@ -27,10 +27,21 @@ const REFLECTED_MASK := 13
 @export var fall_accel := 0.0
 
 var direction := Vector2.RIGHT
+## A body this shot must not collide with - normally whatever fired it.
+##
+## Cannons are terrain (layer 1), and this projectile's mask includes terrain,
+## so a cannon shot registered its own barrel and burst on frame one: every
+## cannon in the game fired shots that travelled 0px. `created_block.gd` has the
+## same exception for its thrower and for the same reason. Enemy shots never
+## needed it, because the mask excludes the enemy layer entirely.
+var ignore_body: Node = null
 
 var _velocity := Vector2.ZERO
 var _t := 0.0
 var _life := 0.0
+## Set once a parry has turned this shot around. Guards against the same frame's
+## remaining contacts, which would otherwise burst it immediately.
+var _reflected := false
 
 @onready var sprite: Sprite2D = $Sprite
 
@@ -63,6 +74,10 @@ func _face(dir: Vector2) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Lift the parry latch at the top of the next physics frame, once the
+	# deferred mask swap has landed. After this the shot dies on terrain
+	# normally - what the latch prevents is dying on the frame it was parried.
+	_reflected = false
 	if fall_accel != 0.0:
 		_velocity.y += fall_accel * delta
 		_face(_velocity)
@@ -79,6 +94,16 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node) -> void:
+	if body == ignore_body:
+		return
+	# `body_entered` can fire more than once in a frame - one call per body - and
+	# the mask swap in `_reflect()` is deferred, so a shot parried while it is
+	# also touching terrain used to be reflected by the first call and then
+	# burst by the second. Parrying with your back to a wall destroyed the shot
+	# instead of returning it. One reflection per shot, and nothing else lands
+	# on it in the same frame.
+	if _reflected:
+		return
 	# Ask a guarding target how the hit landed before dealing it. A parry turns
 	# the shot around instead of consuming it, which is the only way a shot ever
 	# changes sides.
@@ -99,6 +124,7 @@ func _on_body_entered(body: Node) -> void:
 ## where it has one, so a parry is a throw rather than a bounce - reading the
 ## attack is half the skill and placing the answer is the other half.
 func _reflect(by: Node) -> void:
+	_reflected = true
 	var dir := -direction
 	if "aim_dir" in by:
 		dir = by.aim_dir

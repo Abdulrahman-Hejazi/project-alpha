@@ -500,8 +500,23 @@ func _test_cannon() -> void:
 	while budget > 0 and get_tree().get_nodes_in_group("projectile").is_empty():
 		await get_tree().physics_frame
 		budget -= 1
-	_ok(not get_tree().get_nodes_in_group("projectile").is_empty(),
-		"it fired without the player in the room")
+	var live := get_tree().get_nodes_in_group("projectile")
+	_ok(not live.is_empty(), "it fired without the player in the room")
+	# "A projectile existed" was the whole assertion here, and that is not the
+	# same claim as "the cannon threatens anything": muzzle_offset put the shot
+	# exactly tangent to the cannon's own collider, so every cannon in the game
+	# fired shots that travelled 0px and this test passed anyway.
+	if not live.is_empty():
+		var tracked: Node2D = live[0]
+		var origin: Vector2 = tracked.global_position
+		var reached := 0.0
+		for i in 120:
+			if not is_instance_valid(tracked):
+				break
+			reached = maxf(reached, tracked.global_position.distance_to(origin))
+			await get_tree().physics_frame
+		_ok(reached > 48.0,
+			"the shot clears the cannon's own barrel (%.0fpx)" % reached)
 
 	_ok(cannon.has_method("disintegrate"), "it answers to the right hand")
 	cannon.disintegrate(9999.0)
