@@ -3,7 +3,8 @@
 # project alpha
 
 2D side-view action RPG POC — see `game_design_doc.md` for the design, `TODO.md`
-for open work, and `assets/ASSETS.md` for the art pipeline.
+for open work, `HANDOFF.md` for where the current phase stands and how to run
+the test suites, and `assets/ASSETS.md` for the art pipeline.
 
 **Source-available, not open source** — readable and playable, not reusable.
 Issues are welcome; see [`COPYRIGHT.md`](COPYRIGHT.md) for the terms.
