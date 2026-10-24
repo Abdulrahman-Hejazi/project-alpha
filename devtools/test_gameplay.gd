@@ -35,6 +35,7 @@ func _ready() -> void:
 	await _test_hidden_room()
 	await _test_tutorial_is_solvable()
 	await _test_energy_limiter()
+	await _test_create_does_not_pass_walls()
 	await _test_line_of_fire()
 	await _test_tutorial_gap()
 	await _test_every_enemy_is_reachable()
@@ -632,6 +633,96 @@ func _test_energy_limiter() -> void:
 	for i in 30:
 		await get_tree().physics_frame
 	_ok(player.energy > before, "energy regenerates")
+	await _close(level)
+
+
+## A block is made in front of the hand, and the hand is in front of the body -
+## so a player pressed against a wall used to make the block *inside* the wall,
+## and the physics server resolved the overlap by pushing it out the far side.
+## Create reached through a one-tile wall. Every aim that points into the wall
+## has to end with the block on the player's side of it, or not made at all.
+func _test_create_does_not_pass_walls() -> void:
+	print("Create does not put a block on the far side of a wall")
+	var level := await _open(GameFlow.LEVELS[0])
+	var player: Node = level.get_node("Player")
+	const WALL := 7
+	var wall: Array[RigidBody2D] = []
+	for row in [8, 9, 10]:
+		wall.append(_place_block(level, Vector2i(WALL, row)))
+	var aims := {
+		"flat": Vector2.RIGHT,
+		"up 45": Vector2(1, -1).normalized(),
+		"down 45": Vector2(1, 1).normalized(),
+		"shallow up": Vector2.RIGHT.rotated(-PI / 16.0),
+	}
+	for aim_name in aims:
+		var before: Array = player._blocks.duplicate()
+		player.energy = player.max_energy
+		player.global_position = Vector2(4 * 16 + 8, 11 * 16)
+		player.velocity = Vector2.ZERO
+		await _hold(30, ["move_right"])
+		var face: float = WALL * 16.0
+		_ok(face - player.global_position.x < 6.5,
+			"pressed against the wall before creating (%s, %.1fpx off it)"
+				% [aim_name, face - player.global_position.x])
+		player.set_physics_process(false)
+		player.aim_dir = aims[aim_name]
+		var energy_before: float = player.energy
+		player._do_create()
+		var spent: bool = player.energy < energy_before
+		for i in 40:
+			player.aim_dir = aims[aim_name]
+			await get_tree().physics_frame
+		player.set_physics_process(true)
+		for i in 10:
+			await get_tree().physics_frame
+		var made := 0
+		for b in player._blocks:
+			if b in before or not is_instance_valid(b):
+				continue
+			made += 1
+			_ok(b.global_position.x < face,
+				"a block created into the wall stays on the player's side (%s, at %s)"
+					% [aim_name, b.global_position])
+			var gap: Vector2 = (b.global_position - (player.global_position
+				+ Vector2(0, -10))).abs()
+			_ok(gap.x >= 13.0 or gap.y >= 18.0,
+				"and it does not overlap the player (%s)" % aim_name)
+		_ok(spent == (made == 1),
+			"energy is spent exactly when a block is made (%s, made %d)" % [aim_name, made])
+		# A block landing in the player's own cell used to shove them into the wall.
+		_ok(player.global_position.x <= face - 4.5,
+			"and the player is not pushed into the wall (%s, x %.1f)"
+				% [aim_name, player.global_position.x])
+		for b in player._blocks.duplicate():
+			if not (b in before) and is_instance_valid(b):
+				b.free()
+		await get_tree().physics_frame
+	for w in wall:
+		_ok(is_instance_valid(w) and w.global_position.x == WALL * 16 + 8,
+			"and the wall itself is not moved")
+
+	# The level's own wall is tilemap, not a block, and thick. Same rule.
+	player.energy = player.max_energy
+	player.global_position = Vector2(3 * 16 + 8, 11 * 16)
+	await _hold(40, ["move_left"])
+	player.set_physics_process(false)
+	player.aim_dir = Vector2.LEFT
+	var count: int = player._blocks.size()
+	var energy_before: float = player.energy
+	player._do_create()
+	for i in 40:
+		player.aim_dir = Vector2.LEFT
+		await get_tree().physics_frame
+	player.set_physics_process(true)
+	if player._blocks.size() > count:
+		var b: Node2D = player._blocks.back()
+		_ok(b.global_position.x > 16.0,
+			"a block created into the level's wall is not made inside it (x %.0f)"
+				% b.global_position.x)
+	else:
+		_ok(is_equal_approx(player.energy, energy_before),
+			"a create refused at the level's wall costs nothing")
 	await _close(level)
 
 

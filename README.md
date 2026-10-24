@@ -420,9 +420,10 @@ hole, walling yourself in. It reports PASS / FAIL / BLOCKED, and BLOCKED is the
 serious one: a zone the player cannot get through makes everything past it
 unreachable.
 
-It currently reports **28 pass / 3 fail**, and the failures are real — one
-open defect (E, the beam) written up in `TODO.md` under *Bugs found in
-testing*. The four on level 5's balance are fixed. Read that section before changing the balance.
+It currently reports **35 pass / 0 fail / 0 blocked**. The four defects it
+found on level 5's balance are fixed, and a fifth (E, the beam) was withdrawn as
+a staging error in the probe; all five are written up in `TODO.md` under *Bugs
+found in testing*. Read that section before changing the balance.
 
 `qa_probes.tscn` is the other half: one live reproduction per entry in TODO.md's
 *Bugs found in testing*, printing REPRO while a defect is present and CLEAR once it

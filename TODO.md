@@ -2,31 +2,22 @@
 
 ## Open tasks at a glance
 
-Snapshot taken 2026-10-21: **15 open, 51 done.** This is an index, not a second
+Snapshot taken 2026-10-24: **14 open, 53 done.** This is an index, not a second
 source of truth — every entry below is written out in full further down, and
 this list has to be updated by hand when one is closed. If it ever disagrees
 with the body of the file, the body wins.
 
-Open items come in four kinds: **defects** found by the tutorial QA pass on
-2026-10-20, **work that needs a human decision** (a name, a balance playtest, an
+Open items come in three kinds: **work that needs a human decision** (a name, a balance playtest, an
 art direction), **work that needs assets or credentials** (hand-drawn pixel art,
 audio, an Android keystore), and **deliberate trade-offs** recorded under
 Observations that want a ruling rather than a fix.
 
 Two of the five defects were serious - level 5 could not be finished the way it
 told you to, and standing under the balance trapped the player in the floor -
-and both were fixed on 2026-10-21, along with C and D. One is left (E), a
-rough edge rather than a blocker. Everything else on the list is still unblocked by code.
-
-### Defects (1) — from the tutorial QA pass
-
-A (the loaded balance could not be boarded), B (a descending tray crushed the
-player into the floor), C (thrown blocks bounced out of the tray) and D (a
-block that touched a tray never became terrain) are fixed; see their entries.
-
-| # | Defect | Severity |
-|---|---|---|
-| E | The beam can eat the block at your back instead of the one you aimed at | inconsistent, 2px margin |
+and both were fixed on 2026-10-21, along with C and D. The fifth (E) was
+withdrawn on 2026-10-24: the probe had staged the player inside a block, and the
+beam was behaving as designed. No defects are open; nothing on the list is
+blocked by code.
 
 ### Needs a decision or a playtest (4)
 
@@ -1237,7 +1228,7 @@ Everything from the first two passes is **fixed**, written up in Done below, and
 than fixed — the "block pins you in your own cell" defect never existed, and the
 probe reporting it was measuring a wall.
 
-### Tutorial pass (2026-10-20): five defects, one still open
+### Tutorial pass (2026-10-20): four defects fixed, one withdrawn
 
 `devtools/qa_tutorial.tscn` is an adversarial pass over the five levels, in the
 spirit of the sandbox one: it drives real input and real physics and asks the
@@ -1245,8 +1236,10 @@ questions a player asks by accident — what happens if I stand under the thing
 that moves, break only half of it, run out of energy at the bottom of a hole, or
 wall myself in. It reported **17 pass / 7 fail / 0 blocked** at first, the seven
 failures being the five defects below. With A and B fixed and a check added
-for each fix, then C and D fixed and their probe rewritten, it reports
-**28 pass / 3 fail / 0 blocked**, all three for E.
+for each fix, then C and D fixed and their probe rewritten, it reported
+**28 pass / 3 fail / 0 blocked**, all three for E. E turned out to be a staging
+error in the probe; with that re-staged (2026-10-24) the suite is
+**35 pass / 0 fail / 0 blocked**.
 
 Read the section under it before trusting any of this: the suite's own first run
 reported eleven failures, and nine of them were the harness.
@@ -1381,8 +1374,9 @@ reported eleven failures, and nine of them were the harness.
       Probed by `_probe_block_knocked_out_of_the_tray` and by the throw sweep
       above, which asserts no throw ends loose outside the tray.
 
-- [ ] **E. The beam can eat the block at your back instead of the one you aimed
-      at.** Stand in a one-tile gap with a destructible on each side, press
+- [x] **E. The beam can eat the block at your back instead of the one you aimed
+      at.** *Withdrawn 2026-10-24: it was the probe, not the beam - see the
+      note at the end of this entry.* Stand in a one-tile gap with a destructible on each side, press
       against the right-hand one, aim right: the block *behind* the player
       disintegrates.
 
@@ -1403,6 +1397,55 @@ reported eleven failures, and nine of them were the harness.
       cost something the first time a player walls themselves in and beams their
       way out, which is a thing the sandbox explicitly encourages.
 
+      **Withdrawn 2026-10-24, because the gap was never empty.** The probe
+      boxed the player into cell 11 of level 3, which is where the level's own
+      loose-block plug stands. The plug shoved them west, *into* the probe's
+      west block (x=171.8, well inside cell 10), and the beam ate the block they
+      were standing inside - `CONTACT_REACH` doing exactly what it is for, the
+      same misreading this suite made once already (see the section below). The
+      "boxed in" check passed it because 12px off centre was under its 14px
+      tolerance.
+
+      Re-staged in an empty gap (cell 6) and run pressed against each wall, the
+      **unchanged** beam takes the block in front both times, including with
+      the player's back against the west block and the start of the cast lying
+      wholly inside it. A fix to `player.gd` was written and then reverted: it
+      changed nothing that can happen. What stays is the probe, which now
+      asserts the player is really in the gap (at most 3px off centre, on the
+      pressed side) before believing anything the beam does.
+
+### Found in play (2026-10-24)
+
+- [x] **Create reached through walls.** Standing against a wall and creating
+      into it made the block on the other side. `_do_create()` spawned the
+      block 20px ahead of the feet - hand reach plus a 10px lead - with nothing
+      checking what lay between, so against a wall the block was born inside
+      it and the physics server pushed it out whichever side was nearer. A
+      one-tile wall of created blocks: three aims out of four froze the new
+      block *in the wall's own cell*. The level's outer wall: the block ended at
+      x=-136, outside the level.
+
+      **Fixed 2026-10-24.** `Player._create_point()` casts a ray from the
+      player's body to the spawn point, on the block's own mask. An open throw
+      is unchanged. If the ray hits, the block is made against that face on
+      the player's side - where a throw that hit the wall at once would land.
+
+      The first version stopped there, and point-blank that spot is the
+      player's own cell: the block landed in it and shoved the player *into
+      the wall* (x=114.4 against a face at 112). So the block now slides along
+      the face the way the aim was going, a whole snapped cell at a time, until
+      it clears the player's body. Aiming up at a wall you are touching makes a
+      block in the cell above your head. Aimed square into it, or down into the
+      corner it makes with the floor, there is nowhere to go and **the cast is
+      refused, with no energy spent**. By the same rule, creating straight
+      down while standing on the floor should be refused too; that case is
+      not tested yet.
+
+      `test_gameplay` presses the player against a one-tile wall at four aims
+      and against the level wall, and asserts: every block made ends on the
+      player's side, does not overlap the player, and leaves the wall where it
+      was; the player is not pushed into the wall; and energy is spent exactly
+      when a block is made.
 
 ### What the suite got wrong first, which was more than it got right
 

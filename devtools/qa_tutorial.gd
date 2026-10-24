@@ -293,38 +293,55 @@ func _probe_ditch_with_an_empty_pool() -> void:
 ## seal your own exit" is a standing trade-off in TODO.md; in a corridor level it
 ## is a soft-lock question, so ask it directly: wall the tunnel up from inside
 ## and see whether the beam is a way back out.
+##
+## Run once pressed against each wall. Pressed against the west one, the start
+## of the beam's cast - which reaches back behind the hand for bodies standing
+## inside the player - used to touch the west block and take it instead of the
+## east one being aimed at (defect E in TODO.md).
 func _probe_sealing_yourself_in() -> void:
-	_head("level 3: sealing yourself into the tunnel")
+	for press in ["move_left", "move_right"]:
+		await _seal_and_beam_out(press)
+
+
+func _seal_and_beam_out(press: String) -> void:
+	var side := "back" if press == "move_left" else "front"
+	_head("level 3: sealed into the tunnel, pressed against the %s wall" % side)
 	await _open(2)
 	# Blocks first, player second. Placing a block in the cell a player is
-	# standing in shoves them sideways (TODO's standing trade-off), and the
-	# first version of this probe shoved them *into* the west wall - after
-	# which the beam ate the block they were embedded in, exactly as
-	# CONTACT_REACH is designed to, and the probe called it a defect.
-	var west := _block_at(Vector2i(10, 12))
-	var east := _block_at(Vector2i(12, 12))
-	_block_at(Vector2i(10, 11))
-	_block_at(Vector2i(12, 11))
+	# standing in shoves them sideways (TODO's standing trade-off). And the gap
+	# has to be empty: the first version of this probe used cell 11, which is
+	# where the level's own loose-block plug stands, so the player was shoved
+	# *into* the west block and the beam ate the block they were inside.
+	const GAP := 6
+	var west := _block_at(Vector2i(GAP - 1, 12))
+	var east := _block_at(Vector2i(GAP + 1, 12))
+	_block_at(Vector2i(GAP - 1, 11))
+	_block_at(Vector2i(GAP + 1, 11))
 	await _settle(8)
-	player.global_position = Vector2(11 * 16 + 8, 13 * 16)
+	player.global_position = Vector2(GAP * 16 + 8, 13 * 16)
 	player.velocity = Vector2.ZERO
 	await _settle(10)
-	await _hold(40, ["move_right"])
+	await _hold(40, [press])
 	await _settle(4)
-	var boxed_in: bool = absf(player.global_position.x - (11 * 16 + 8)) < 14.0
-	_ok(boxed_in, "level 3: a block wall really does hold the player in place")
+	# A 10px body in a 16px gap is at most 3px off centre. More than that and it
+	# is inside one of the walls, which is a different test.
+	var offset: float = player.global_position.x - (GAP * 16 + 8)
+	_ok(absf(offset) <= 3.5 and signf(offset) == (-1.0 if side == "back" else 1.0),
+		"level 3: pressed against the %s wall, inside the gap (offset %.1f)"
+			% [side, offset])
 
 	# Beaming out has to work, or this is a soft-lock in a level with no restart.
 	await _beam_at(Vector2.RIGHT, 1.2)
 	await _settle(4)
 	_ok(not is_instance_valid(east),
-		"level 3: the beam cuts through your own wall")
+		"level 3: the beam cuts through the wall it is aimed at (%s pressed)" % side)
+	_ok(is_instance_valid(west),
+		"level 3: and not the one at the player's back (%s pressed)" % side)
 	await _hold(60, ["move_right"])
 	await _settle(4)
 	_info("after beaming east the player is at %s" % player.global_position)
-	_ok(player.global_position.x > 12.0 * 16.0,
-		"level 3: and the player can walk out through the hole")
-	_ok(is_instance_valid(west), "level 3: the other wall is untouched")
+	_ok(player.global_position.x > (GAP + 1) * 16.0,
+		"level 3: and the player can walk out through the hole (%s pressed)" % side)
 	await _close()
 
 

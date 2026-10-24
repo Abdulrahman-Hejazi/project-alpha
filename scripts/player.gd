@@ -110,6 +110,7 @@ const GUARD_PARRY := 2
 @onready var arm: Sprite2D = $AimArm
 @onready var beam: Line2D = $Beam
 @onready var beam_cast: ShapeCast2D = $BeamCast
+@onready var collision: CollisionShape2D = $Collision
 @onready var muzzle: Sprite2D = $BeamMuzzle
 @onready var impact: Sprite2D = $BeamImpact
 @onready var circle: Sprite2D = $TransmuteCircle
@@ -280,6 +281,13 @@ func _regen_energy(delta: float) -> void:
 
 
 func _do_create() -> void:
+	var block := CreatedBlockScene.instantiate() as Node2D
+	var at: Variant = _create_point(block)
+	if at == null:
+		# No room for a block between the player and the wall: refused, and
+		# the energy is not spent on nothing.
+		block.free()
+		return
 	energy -= create_cost
 	energy_changed.emit(energy, max_energy)
 	_cast_hold = 0.25
@@ -288,15 +296,81 @@ func _do_create() -> void:
 	circle.frame = 0
 	circle.position = hand_position()
 
-	var block := CreatedBlockScene.instantiate() as Node2D
 	block.thrower = self  # set before add_child so _ready() sees it
-	block.global_position = global_position + hand_position() + aim_dir * 10.0
+	block.global_position = at
 	get_parent().add_child(block)
 	block.linear_velocity = aim_dir * throw_speed
 	block.tree_exited.connect(func(): _blocks.erase(block))
 
 	_blocks.append(block)
 	_evict_over_cap()
+
+
+## Where a new block appears: just in front of the hand, unless something solid
+## is between the player and there. `null` when there is no room for one.
+##
+## The hand is in front of the body and the block is in front of the hand, so a
+## player pressed against a wall used to make the block inside it - and the
+## physics server pushed it out whichever side was nearer, which for a one-tile
+## wall is the far one. Create reached through walls, and through the level's
+## outer wall into the void. So the path from the body to the spawn point is
+## checked, and if it is blocked the block is made against the face it hit, on
+## the player's side: where a throw that hit that wall at once would land.
+##
+## Point-blank, that spot is the player's own cell, and a block landing there
+## shoved the player *into the wall*. So it slides along the face, the way the
+## aim was going, until it clears the player's body - aiming up at a wall you
+## are touching makes a block above your head. Aimed square into the wall there
+## is nowhere to slide, and the cast is refused.
+func _create_point(block: RigidBody2D) -> Variant:
+	var body_centre := to_global(collision.position)
+	var to := global_position + hand_position() + aim_dir * 10.0
+	var space := get_world_2d().direct_space_state
+	var ray := PhysicsRayQueryParameters2D.create(
+		body_centre, to, block.collision_mask, [get_rid()])
+	var hit := space.intersect_ray(ray)
+	if hit.is_empty():
+		return to
+	var normal: Vector2 = hit.normal
+	var at: Vector2 = hit.position + normal * 8.0
+
+	var half_body: Vector2 = (collision.shape as RectangleShape2D).size / 2.0
+	var tangent := aim_dir - normal * aim_dir.dot(normal)
+	if tangent.length() < 0.1:
+		return null if _overlaps_body(at, half_body) else at
+	# In whole cells, snapped the way `_land()` will snap it: a block slid just
+	# clear of the body still landed on the nearest cell, which was the one
+	# overlapping the player's head.
+	tangent = tangent.normalized()
+	var slid := (at - Vector2(8, 8)).snapped(Vector2(16, 16)) + Vector2(8, 8)
+	for i in 3:
+		if not _overlaps_body(slid, half_body):
+			break
+		slid += tangent * 16.0
+	if _overlaps_body(slid, half_body):
+		return null
+
+	# The slide has to stay in open air: not through the ceiling, not into
+	# another block.
+	ray = PhysicsRayQueryParameters2D.create(at, slid, block.collision_mask, [get_rid()])
+	if not space.intersect_ray(ray).is_empty():
+		return null
+	var probe := RectangleShape2D.new()
+	probe.size = Vector2(14, 14)
+	var room := PhysicsShapeQueryParameters2D.new()
+	room.shape = probe
+	room.transform = Transform2D(0.0, slid)
+	room.collision_mask = block.collision_mask
+	room.exclude = [get_rid()]
+	if not space.intersect_shape(room, 1).is_empty():
+		return null
+	return slid
+
+
+## Would a block centred here overlap the player's own body?
+func _overlaps_body(at: Vector2, half_body: Vector2) -> bool:
+	var d := (at - to_global(collision.position)).abs()
+	return d.x < 8.0 + half_body.x - 0.5 and d.y < 8.0 + half_body.y - 0.5
 
 
 ## Drop the oldest blocks once the cap is exceeded - but never the one holding

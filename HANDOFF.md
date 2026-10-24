@@ -168,11 +168,11 @@ Screenshots need a **real** run; `--headless` renders nothing:
 editing a map, look at those: a wrong map is obvious in a picture and invisible
 in an assertion.
 
-Clean state is: check 0, gameplay 0, sandbox 0 fail / 0 blocked, runner 0
-failures **and 0 notes**, probes 0 REPRO. **`qa_tutorial` is not clean and is
-not supposed to be yet** — it reports 28 pass / 3 fail, and all three are
-defect E, the one still open in `TODO.md`. A to D, all on level 5's balance,
-were fixed on 2026-10-21. The runner carried two standing NOTEs
+Clean state is: check 0, gameplay 0, sandbox 0 fail / 0 blocked, tutorial
+35 pass / 0 fail / 0 blocked, runner 0 failures **and 0 notes**, probes 0 REPRO.
+A to D, all on level 5's balance, were fixed on 2026-10-21; E was withdrawn on
+2026-10-24 as a probe staging error (the player had been put inside a block).
+The runner carried two standing NOTEs
 for a long time and both are now resolved, so a NOTE reappearing is a signal.
 
 ## Traps, and why they cost so much
