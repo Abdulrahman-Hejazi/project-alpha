@@ -8,6 +8,18 @@ extends Node
 ## Written from reading the code rather than from stumbling into things; the
 ## melee-reach map in particular is what turned "cover seems unreliable" into an
 ## exact statement of when it fails.
+##
+## Every enemy here comes from `devtools/combat_room.tscn`, not from a level.
+## These probes used to borrow level 1's melee and level 2's gunner, which tied a
+## bug-regression suite to level design: the five levels are a puzzle tutorial
+## with nothing to fight in them now, and the probes would simply have stopped
+## reproducing anything. The fixture is a flat hall with a pit, a ledge, a gated
+## exit and one of each archetype. `_solo()` frees everything but the one under
+## test, because a full roster will otherwise write your measurement for you.
+const COMBAT := "res://devtools/combat_room.tscn"
+## A level used only as somewhere with a floor, a player and no enemies - the
+## probes that are about blocks rather than about enemies.
+const QUIET := "res://scenes/levels/level_01.tscn"
 
 ## Probes that trigger GameFlow navigation defer a real scene change, which frees
 ## the current scene - and this node *is* the current scene, so the awaits after
@@ -51,6 +63,22 @@ func _close(level: Node) -> void:
 	await get_tree().process_frame
 
 
+## Free every enemy in the fixture but one, and hand it back.
+##
+## Without this each probe measures the whole roster: "the melee enemy hit the
+## player" is true of any room where *something* hit the player, and a gunner
+## two zones away is enough to make the melee probe lie.
+func _solo(keep: String) -> Node:
+	var kept: Node = null
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e.name == keep:
+			kept = e
+		else:
+			e.free()
+	await get_tree().physics_frame
+	return kept
+
+
 ## A probe that legitimately triggers GameFlow navigation leaves a whole level
 ## loaded behind it, and now that the harness survives the scene change that
 ## level would outlive the probe. Left in the tree it poisons everything after
@@ -71,8 +99,8 @@ func _discard_navigation() -> void:
 #    should therefore still take hits.
 func _probe_melee_vertical_reach() -> void:
 	print("\n== melee attack range ignores vertical distance")
-	var lv := await _open("res://scenes/levels/level_01.tscn")
-	var enemy: Enemy = lv.get_node("HumanMelee")
+	var lv := await _open(COMBAT)
+	var enemy: Enemy = await _solo("HumanMelee")
 	var player: CharacterBody2D = lv.get_node("Player")
 
 	# Park the player 4 tiles straight up: far out of arm's reach, same column.
@@ -91,7 +119,7 @@ func _probe_melee_vertical_reach() -> void:
 #    standing in the doorway should leave the door inert until you step out.
 func _probe_standing_in_a_sealed_door() -> void:
 	print("\n== clearing the room while standing in the sealed door")
-	var lv := await _open("res://scenes/levels/level_01.tscn")
+	var lv := await _open(COMBAT)
 	var door: Door = lv.get_node("Door")
 	var player: CharacterBody2D = lv.get_node("Player")
 	var before: int = GameFlow.current
@@ -131,7 +159,7 @@ func _probe_sandbox_death_identity() -> void:
 #    that, not the aiming code.
 func _probe_friendly_fire_reality() -> void:
 	print("\n== what an enemy shot actually does to another enemy")
-	var lv := await _open("res://scenes/levels/level_03.tscn")
+	var lv := await _open(COMBAT)
 	var shooter: Enemy = lv.get_node("GunnerLedge")
 	var victim: Enemy = lv.get_node("MeleeFront")
 	var before: float = victim._health
@@ -157,8 +185,8 @@ func _probe_friendly_fire_reality() -> void:
 #    can also swing straight up through it.
 func _probe_cover_actually_covers() -> void:
 	print("\n== does standing on your own blocks protect you from a melee enemy")
-	var lv := await _open("res://scenes/levels/level_01.tscn")
-	var enemy: Enemy = lv.get_node("HumanMelee")
+	var lv := await _open(COMBAT)
+	var enemy: Enemy = await _solo("HumanMelee")
 	var player: CharacterBody2D = lv.get_node("Player")
 	var floor_y: float = enemy.global_position.y
 	# Fix the column up front. The enemy patrols while the blocks go in, so
@@ -203,8 +231,8 @@ func _probe_cover_actually_covers() -> void:
 #    is itself standing against?
 func _probe_gunner_through_adjacent_wall() -> void:
 	print("\n== can a gunner shoot through a wall it is standing against")
-	var lv := await _open("res://scenes/levels/level_02.tscn")
-	var gunner: Enemy = lv.get_node("GunnerNear")
+	var lv := await _open(COMBAT)
+	var gunner: Enemy = await _solo("GunnerNear")
 	var player: CharacterBody2D = lv.get_node("Player")
 	var floor_y: float = gunner.global_position.y
 
@@ -240,8 +268,8 @@ func _probe_gunner_through_adjacent_wall() -> void:
 func _probe_cover_adjacent_vs_buried() -> void:
 	print("\n== cover: enemy beside the tower vs enemy inside it")
 	for buried in [false, true]:
-		var lv := await _open("res://scenes/levels/level_01.tscn")
-		var enemy: Enemy = lv.get_node("HumanMelee")
+		var lv := await _open(COMBAT)
+		var enemy: Enemy = await _solo("HumanMelee")
 		var player: CharacterBody2D = lv.get_node("Player")
 		var floor_y: float = enemy.global_position.y
 		# Tower either in the enemy's own column, or one tile to its right.
@@ -275,11 +303,11 @@ func _map_melee_reach() -> void:
 			[2, 20], [2, 24], [3, 0], [3, 16], [3, 20], [0, 16]]:
 		var tower: int = probe[0]
 		var dx: int = probe[1]
-		var lv: Node = load("res://scenes/levels/level_01.tscn").instantiate()
+		var lv: Node = load(COMBAT).instantiate()
 		add_child(lv)
 		for i in 6:
 			await get_tree().physics_frame
-		var enemy: Enemy = lv.get_node("HumanMelee")
+		var enemy: Enemy = await _solo("HumanMelee")
 		var player: CharacterBody2D = lv.get_node("Player")
 		var floor_y: float = enemy.global_position.y
 		var col: float = enemy.global_position.x + 200.0  # clear of the start pos
@@ -320,7 +348,7 @@ func _map_melee_reach() -> void:
 func _block_on_own_head() -> void:
 	print("
 == dropping a created block into the cell you are standing in")
-	var lv: Node = load("res://scenes/levels/level_01.tscn").instantiate()
+	var lv: Node = load(QUIET).instantiate()
 	add_child(lv)
 	for i in 6:
 		await get_tree().physics_frame
@@ -396,7 +424,7 @@ func _block_on_own_head() -> void:
 
 func _draw_order() -> void:
 	print("\n== draw order of created blocks against the player")
-	var lv: Node = load("res://scenes/levels/level_01.tscn").instantiate()
+	var lv: Node = load(QUIET).instantiate()
 	add_child(lv)
 	for i in 6:
 		await get_tree().physics_frame
@@ -427,14 +455,14 @@ func _draw_order() -> void:
 func _probe_enemy_counted_twice() -> void:
 	print("
 == an enemy killed by the beam that also falls out of the level")
-	var lv := await _open("res://scenes/levels/level_03.tscn")
+	var lv := await _open(COMBAT)
 	var door: Door = lv.get_node("Door")
 	var victim: Enemy = null
 	for e in get_tree().get_nodes_in_group("enemy"):
 		victim = e
 		break
 	if victim == null:
-		_say(false, "SKIPPED - level 3 had no enemies")
+		_say(false, "SKIPPED - the fixture had no enemies")
 		await _close(lv)
 		return
 
@@ -459,7 +487,7 @@ func _probe_enemy_counted_twice() -> void:
 func _probe_cap_evicts_the_floor() -> void:
 	print("
 == creating past the block cap while stood on your own oldest block")
-	var lv := await _open("res://scenes/levels/level_01.tscn")
+	var lv := await _open(QUIET)
 	var player: CharacterBody2D = lv.get_node("Player")
 
 	var under: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
@@ -504,6 +532,9 @@ func _probe_death_at_the_exit() -> void:
 	print("
 == dying in the same frame you step into the open exit")
 	var before: int = GameFlow.current
+	# Level 2 rather than the fixture: the claim is about a door the player can
+	# actually walk into, and a tutorial exit is open from the first frame, which
+	# is precisely the case that used to advance the level for a corpse.
 	var lv := await _open("res://scenes/levels/level_02.tscn")
 	GameFlow.current = 1                       # as if we were playing level 2
 	var player: CharacterBody2D = lv.get_node("Player")

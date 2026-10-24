@@ -144,3 +144,38 @@ the change is recorded here instead. `TODO.md` carries the reasoning in full.
   combat as one obstacle among several, adds cannons (fixed emplacements that
   fire on a clock) and health potions, and targets Android. That direction is
   not a decision this document took, and it is recorded in `TODO.md`.
+
+- **The level structure above is gone** (2026-10-20). Tutorial / Gunners /
+  Mixed Squad / First Mage / Boss were five encounters behind sealed doors. The
+  five levels are a puzzle tutorial now, with no enemies in them at all: First
+  Steps, The Ditch, Unmake, Down, The Long Way, one idea each. The exits are
+  not gated on clearing anything, because there is nothing to clear - what
+  stands between the player and the door is the route.
+
+  This is the first thing in the build to follow the Phase 2 reframe all the
+  way through rather than alongside it. The gating mechanism, the enemy
+  archetypes and the boss bar all still work and are still tested; they are
+  waiting for the levels that come after the tutorial.
+
+- **Secrets exist** (2026-10-20). Level 3 has a room behind a breakable wall,
+  past its exit, greyed out until the wall comes down. Nothing in this document
+  anticipates optional content — the structure above is five rooms you walk
+  through in order — and it is the first thing in the game that rewards
+  curiosity rather than solving.
+
+- **There is a machine in the game now** (2026-10-20). A balance: two trays on
+  an arm, in level 5. Nothing in this document anticipates one — the world here
+  is terrain you make and unmake, and a balance asks a different question about
+  a created block, which is what it *weighs*. Four blocks in one tray lift the
+  player standing in the other.
+
+  It also puts the first dent in the rule that a created block freezes into
+  terrain on impact: in a tray it stays an object, because terrain cannot be
+  weighed or carried. That is a narrower version of the loose-crate proposal
+  recorded in `TODO.md`, taken only as far as this one machine needed.
+
+- **A level is a drawing, not a list of rectangles** (2026-10-20). The
+  implementation note above describes levels as data expanded at load. The five
+  tutorial levels carry their own tiles in the scene instead, so a level can be
+  opened and read in the editor. `solid_rects` still works, and is still what
+  the sandbox uses.

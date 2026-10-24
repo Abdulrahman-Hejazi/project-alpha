@@ -106,6 +106,9 @@ nothing instances the enemy ones, exactly like the enemy aim arms above.
 | `sprites/objects/cannon.png` | 2 × 24×16 | emplacement; frame 1 is the recoil |
 | `sprites/objects/potion.png` | 4 × 16×16 | health pickup, 4-frame bob |
 | `sprites/objects/breakable_wall.png` | 4 × 16×16 | wall damage stages, frame 0 pristine |
+| `sprites/objects/scale_post.png` | 16×32 | the balance's pedestal, pivot cap at the top |
+| `sprites/objects/scale_pan.png` | 48×16 | one tray of the balance; three tiles wide, open-topped |
+| `sprites/objects/scale_beam.png` | 16×6 | tileable segment for the balance's arm |
 
 The cannon is drawn in stone and wood rather than gold on purpose: gold is the
 player's Create colour, and a cannon is level furniture the player did not make.
@@ -123,6 +126,19 @@ iron band is the only thing that says it can be broken.
 
 The potion is the only red object that glows. Enemies use red for threat, so the
 bob and the highlight are what separate "pick me up" from "this will hurt you".
+
+The balance is three sprites rather than one because only part of it moves, and
+the part that moves is **not** a sprite. Its arm is a `Line2D` drawn between the
+two trays, textured with `scale_beam.png` — a balance has to sit at whatever
+angle its load puts it at, and nothing in this project rotates a sprite freely.
+The player's beam is drawn the same way, and is the precedent.
+
+The tray is 48px for a physical reason rather than a visual one: blocks that
+land in it stay loose 16px bodies, so three sit side by side and the fourth goes
+on top. A narrower tray makes four blocks a tower that topples out, and a
+shallower one lets a block that rides up over another roll straight over the
+side. Wood and stone again, for the cannon's reason: the player did not make
+it.
 
 ## Left hand — Create
 

@@ -1,11 +1,25 @@
 extends Node
 ## Dev-only headless test of the rules that are easy to get wrong and awkward to
 ## verify by hand: the exit gate, the world fence, the kill plane, the boss bar
-## binding, and the transmute-energy limiter.
+## binding, the transmute-energy limiter, and what each tutorial level actually
+## asks of the player.
 ##
 ##   godot --headless --path . devtools/test_gameplay.tscn
 ##
 ## Exits non-zero on the first failed expectation.
+
+## The five levels are a puzzle tutorial with nothing to fight in them, so the
+## rules that are *about* enemies - the exit gate, line of fire, reachability -
+## need a room that has some. This is that room: a flat hall with a pit, a ledge,
+## a gated exit, and one of each archetype spaced far enough apart that a test
+## can keep one and free the rest (see `_solo`).
+##
+## It is a fixture, not a level. It is not on the level chain, nothing navigates
+## to it, and redesigning a level can no longer break a combat assertion - which
+## is what used to happen, because every one of these tests borrowed its enemies
+## from whichever level happened to have the right archetype.
+const COMBAT := "res://devtools/combat_room.tscn"
+const SANDBOX := "res://scenes/test_level.tscn"
 
 var _failures := 0
 
@@ -15,7 +29,11 @@ func _ready() -> void:
 	await _test_block_kill_plane()
 	await _test_camera_and_fence()
 	await _test_boss_bar()
-	await _test_level_05_has_no_boss()
+	await _test_tutorial_is_peaceful()
+	await _test_tutorial_barriers()
+	await _test_out_of_bounds_shade()
+	await _test_hidden_room()
+	await _test_tutorial_is_solvable()
 	await _test_energy_limiter()
 	await _test_line_of_fire()
 	await _test_tutorial_gap()
@@ -54,31 +72,55 @@ func _close(level: Node) -> void:
 	await get_tree().process_frame
 
 
+## Free every enemy in the fixture but one.
+##
+## The roster is deliberately full, which makes it a hazard: a measurement about
+## one archetype is written by whichever one happens to be in range, and this
+## project has already shipped a probe that read another cannon's shot as its
+## own. Pick the enemy under test and clear the room around it.
+func _solo(keep: String) -> Node:
+	var kept: Node = null
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e.name == keep:
+			kept = e
+		else:
+			e.free()
+	await get_tree().physics_frame
+	return kept
+
+
 # ------------------------------------------------------------------ tests ---
 
 func _test_door_gate() -> void:
 	print("door stays sealed until the room is cleared")
-	var level := await _open("res://scenes/levels/level_01.tscn")
+	var level := await _open(COMBAT)
 	var door: Door = level.get_node("Door")
-	_ok(door.locked, "starts locked with an enemy alive")
+	_ok(door.locked, "starts locked with enemies alive")
 
 	for e in get_tree().get_nodes_in_group("enemy"):
 		e.disintegrate(9999.0)
-	await get_tree().physics_frame
+	for i in 4:
+		await get_tree().physics_frame
 	_ok(not door.locked, "unlocks once the last enemy dies")
 	await _close(level)
 
+	# The other half of the same rule, and the one the tutorial depends on: a
+	# room with nothing to clear must not hold its exit shut waiting for a fight
+	# that is never coming.
 	print("a level with nothing to fight opens straight away")
-	var sandbox := await _open("res://scenes/test_level.tscn")
-	sandbox.queue_free()
-	await get_tree().process_frame
+	var tutorial := await _open(GameFlow.LEVELS[0])
+	var exit: Door = tutorial.get_node("Door")
+	_ok(not exit.locked, "level 1's exit is open from the first frame")
+	await _close(tutorial)
 
 
 func _test_block_kill_plane() -> void:
 	print("blocks that leave the level are freed, not left falling")
-	var level := await _open("res://scenes/levels/level_03.tscn")
+	var level := await _open(COMBAT)
 	var block: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
-	# Straight down the pit between the two floor slabs.
+	# Straight down the pit between the fixture's two floor slabs. The pit is in
+	# the fixture rather than in a level because no tutorial level has one: a
+	# bottomless hole eats the blocks a puzzle is solved with.
 	block.global_position = Vector2(27 * 16 + 8, 13 * 16 - 40)
 	level.add_child(block)
 	await get_tree().physics_frame
@@ -96,7 +138,7 @@ func _test_block_kill_plane() -> void:
 
 func _test_camera_and_fence() -> void:
 	print("the playfield is fenced and the camera is bounded")
-	var level := await _open("res://scenes/levels/level_01.tscn")
+	var level := await _open(GameFlow.LEVELS[0])
 	var cam: Camera2D = level.get_node("Player/Camera2D")
 	_ok(cam.limit_left == int(level.bounds.position.x), "camera left limit set")
 	_ok(cam.limit_right >= int(level.bounds.end.x), "camera right limit set")
@@ -122,12 +164,12 @@ func _test_camera_and_fence() -> void:
 
 func _test_boss_bar() -> void:
 	print("a flagged enemy drives the HUD boss bar")
-	# Level 5 no longer has a boss - the Archmage was removed when the project
-	# turned toward puzzles - but the boss bar is still a working mechanism and
-	# is worth keeping covered. So the test makes its own boss instead of
-	# borrowing one from a level, which also stops this assertion breaking every
-	# time level 5 is redesigned.
-	var level := await _open("res://scenes/levels/level_05.tscn", 8)
+	# No level has a boss any more - the Archmage went when the project turned
+	# toward puzzles, and the opening five are now a tutorial with nothing in
+	# them to fight - but the boss bar is still a working mechanism and is worth
+	# keeping covered. So the test makes its own boss rather than borrowing one,
+	# and hosts it in a quiet room where nothing else can touch the HUD.
+	var level := await _open(GameFlow.LEVELS[0], 8)
 	var boss: Enemy = load("res://scenes/enemy.tscn").instantiate()
 	boss.is_boss = true
 	boss.display_name = "TEST BOSS"
@@ -149,25 +191,429 @@ func _test_boss_bar() -> void:
 	await _close(level)
 
 
-func _test_level_05_has_no_boss() -> void:
-	print("level 5 is no longer a boss fight")
-	var level := await _open("res://scenes/levels/level_05.tscn", 8)
-	_ok(level.get_node_or_null("BossEarthMage") == null,
-		"the Archmage is gone from the scene")
-	var flagged := 0
-	for e in get_tree().get_nodes_in_group("enemy"):
-		if e.is_boss:
-			flagged += 1
-	_ok(flagged == 0, "no enemy in the level is flagged is_boss (%d)" % flagged)
-	# The exit still has to be earned: the remaining mages are the encounter.
-	var door: Door = level.get_node("Door")
-	_ok(door.locked, "the exit is still gated on clearing what is left")
+## What the rework is: the opening five levels are a puzzle tutorial, and a
+## tutorial with a fight in it is teaching a different game. Asserted for all
+## five rather than for level 5 alone, because "nothing to fight" is now the rule
+## for the whole opening run rather than a fact about one redesigned room.
+##
+## The two tile assertions belong here for the same reason. A level whose map is
+## painted from `solid_rects` at `_ready()` cannot be checked by opening it in
+## the editor - the scene shows an empty layer and the shape only exists while
+## the game is running - so "the tiles are in the scene" is a property of these
+## levels, not an implementation detail.
+func _test_tutorial_is_peaceful() -> void:
+	print("the five tutorial levels have nothing to fight, and carry their own tiles")
+	for i in GameFlow.LEVELS.size():
+		var level := await _open(GameFlow.LEVELS[i], 6)
+		var enemies := get_tree().get_nodes_in_group("enemy")
+		_ok(enemies.is_empty(), "%s: no enemies (%d)" % [level.name, enemies.size()])
+		_ok(not level.door_needs_clear,
+			"%s: the exit is not gated on an encounter" % level.name)
+		var door: Door = level.get_node("Door")
+		_ok(not door.locked, "%s: so it starts open - the route is the lock" % level.name)
+		_ok(level.solid_rects.is_empty(),
+			"%s: nothing is painted from a rect list at load" % level.name)
+		var cells: int = level.ground.get_used_cells().size()
+		_ok(cells > 0, "%s: tiles are authored in the scene (%d cells)"
+			% [level.name, cells])
+		await _close(level)
+
+
+## Each tutorial level has exactly one thing between the player and the exit,
+## and every one of them is a relationship between numbers that live in
+## different files: jump height and gravity in `player.gd`, the map in the
+## scene. A level whose obstacle can be walked around teaches nothing, and that
+## is invisible from the editor - the hole you can slip through looks the same
+## as the wall you cannot.
+##
+## So each barrier is asserted against what the player can actually do, rather
+## than against the number it was designed from.
+func _test_tutorial_barriers() -> void:
+	print("every tutorial level's obstacle actually obstructs")
+
+	# Level 1 and level 5 end on a shelf out of jump range. How far out, and
+	# that stacking fixes it, is _test_tutorial_gap.
+	for i in [0, 4]:
+		var lv := await _open(GameFlow.LEVELS[i])
+		var p: CharacterBody2D = lv.get_node("Player")
+		var rise := _rise_to_exit(lv)
+		_ok(rise > _jump_height(p),
+			"%s: the exit stands %.0fpx up, a jump reaches %.0fpx"
+				% [lv.name, rise, _jump_height(p)])
+		await _close(lv)
+
+	# Levels 2 and 5 are split by a ditch wider than a running jump.
+	for i in [1, 4]:
+		var lv := await _open(GameFlow.LEVELS[i])
+		var p: CharacterBody2D = lv.get_node("Player")
+		var gap := _widest_gap(lv)
+		_ok(float(gap) * 16.0 > _jump_reach(p),
+			"%s: the ditch is %d tiles, a running jump clears %.1f"
+				% [lv.name, gap, _jump_reach(p) / 16.0])
+		await _close(lv)
+
+	# Levels 3, 4 and 5 put something in the way that has to be unmade. Count
+	# every plug as solid and the exit sits in a different pocket of air than the
+	# spawn; count them as air and it is reachable. The difference between those
+	# two answers is the right hand, and it is also the proof that there is no
+	# way around: a gap anywhere else in the wall would show up as the exit being
+	# reachable with the plugs still standing.
+	for i in [2, 3, 4]:
+		var lv := await _open(GameFlow.LEVELS[i])
+		var spawn := _standing_cell(lv.get_node("Player"))
+		var exit := _standing_cell(lv.get_node("Door"))
+		_ok(not _air_from(lv, spawn, true).has(exit),
+			"%s: the exit is sealed off while the plugs stand" % lv.name)
+		_ok(_air_from(lv, spawn, false).has(exit),
+			"%s: and reachable once they are gone" % lv.name)
+		await _close(lv)
+
+
+## The edge of the world has to be visible from inside it.
+##
+## The brick background is a `CanvasLayer` that fills the screen whether or not
+## there is any level behind it, so the void above a short level used to look
+## exactly like the room the player was standing in. The shade is built from the
+## same rect the fence and the camera limits come from, and the test is that all
+## three still agree - three descriptions of one boundary is two too many.
+func _test_out_of_bounds_shade() -> void:
+	print("everything outside the playfield is greyed out")
+	for i in GameFlow.LEVELS.size():
+		var level := await _open(GameFlow.LEVELS[i], 4)
+		var shade: OutOfBounds = level.get_node_or_null("Outside")
+		_ok(shade != null, "%s: has an out-of-bounds shade" % level.name)
+		if shade != null:
+			_ok(shade.play_area == level.play_area(),
+				"%s: and it is drawn from the level's own play area" % level.name)
+			# It must not cover a single tile: the shade is for the void, and a
+			# shade over the floor would just be a dark level.
+			var tiles := Rect2(level.ground.get_used_rect().position * 16,
+				level.ground.get_used_rect().size * 16)
+			_ok(shade.play_area.encloses(tiles),
+				"%s: and covers nothing the level is made of" % level.name)
+			_ok(shade.z_index < 0,
+				"%s: and sits behind the terrain" % level.name)
+		await _close(level)
+
+
+## A secret is only a secret if it is sealed, hidden, and openable - and the
+## three are separate claims. A room you can walk into is not hidden, a room you
+## can see into is not secret, and a room whose wall cannot be broken is just a
+## room nobody will ever see.
+func _test_hidden_room() -> void:
+	print("the hidden room stays hidden until its wall comes down")
+	var level := await _open(GameFlow.LEVELS[2], 6)
+	var room: HiddenRoom = level.get_node("HiddenRoom")
+	_ok(room.cover() > 0.9, "it starts greyed out (cover %.2f)" % room.cover())
+	_ok(not room.is_revealed(), "and counts itself unrevealed")
+
+	var rect := Rect2(room.global_position, Vector2(room.size) * 16.0)
+	_ok(rect.size.x >= 32.0 and rect.size.y >= 16.0,
+		"it is a room rather than a crack (%s tiles)" % room.size)
+
+	# Sealed, by the same flood fill the plugged levels are measured with. The
+	# cell asked about is the middle of the room itself: it holds nothing at the
+	# moment, and a test that asks about its contents would be a test of what
+	# happens to be standing there rather than of the seal.
+	var spawn := _standing_cell(level.get_node("Player"))
+	var inside := Level.cell_of(rect.get_center())
+	_ok(not _air_from(level, spawn, true).has(inside),
+		"the room cannot be walked into while the wall stands")
+	_ok(_air_from(level, spawn, false).has(inside),
+		"and can be once it is gone")
+
+	# The secret has to be optional. The exit is behind a plug of its own, so
+	# the honest check is: clear what is on the way to the door, leave the
+	# seal standing, and the door is reachable while the room still is not.
+	var exit := _standing_cell(level.get_node("Door"))
+	for n in level.get_children():
+		if n is BreakableWall and absf(n.position.x - (room.global_position.x - 8.0)) >= 1.0:
+			n.disintegrate(9999.0)
+		elif n is RigidBody2D and n.is_in_group("destructible"):
+			n.disintegrate(9999.0)
+	for i in 3:
+		await get_tree().physics_frame
+	var on_route := _air_from(level, spawn, true)
+	_ok(on_route.has(exit),
+		"the level can still be finished without ever finding it")
+	_ok(not on_route.has(inside),
+		"and finishing it does not open the room by accident")
+
+	var seal: Array = []
+	for w: BreakableWall in level.breakable_walls():
+		if absf(w.position.x - (room.global_position.x - 8.0)) < 1.0:
+			seal.append(w)
+	_ok(seal.size() == 2, "two breakable tiles seal it (%d)" % seal.size())
+	for w: BreakableWall in seal:
+		w.disintegrate(9999.0)
+	await get_tree().physics_frame
+	_ok(room.is_revealed(), "breaking the seal reveals the room")
+	for i in 60:
+		await get_tree().physics_frame
+	_ok(room.cover() <= 0.0,
+		"and the grey fades off it entirely (cover %.2f)" % room.cover())
 	await _close(level)
+
+
+## Peak of a standing jump, in pixels.
+func _jump_height(player: CharacterBody2D) -> float:
+	return player.jump_velocity * player.jump_velocity / (2.0 * player.gravity)
+
+
+## How far a running jump carries, in pixels. A jump is symmetric, so airtime is
+## 2v/g - the same yardstick qa_sandbox measures the sandbox's gaps against.
+func _jump_reach(player: CharacterBody2D) -> float:
+	return player.speed * 2.0 * absf(player.jump_velocity) / player.gravity
+
+
+## How far above the spawn floor the exit stands, in pixels.
+func _rise_to_exit(level: Node) -> float:
+	var player: Node2D = level.get_node("Player")
+	var door: Node2D = level.get_node("Door")
+	return player.position.y - door.position.y
+
+
+## The cell a node is standing *in*: feet sit on the floor's top edge, so the
+## occupied cell is the one above that row.
+func _standing_cell(node: Node2D) -> Vector2i:
+	return Vector2i(floori(node.position.x / 16.0), floori(node.position.y / 16.0) - 1)
+
+
+## The widest hole in the floor the player spawns on, in tiles.
+func _widest_gap(level: Node) -> int:
+	var solid: Dictionary = level.solid_cells()
+	var row: int = _standing_cell(level.get_node("Player")).y + 1
+	var used: Rect2i = level.ground.get_used_rect()
+	var best := 0
+	var run := 0
+	for x in range(used.position.x, used.end.x):
+		if solid.has(Vector2i(x, row)):
+			run = 0
+		else:
+			run += 1
+			best = maxi(best, run)
+	return best
+
+
+## Flood the open space out from a cell, four-connected, and return everything
+## reached. `plugs_solid` decides whether the things the beam can remove -
+## breakable walls and loose blocks - are walls or air.
+func _air_from(level: Node, start: Vector2i, plugs_solid: bool) -> Dictionary:
+	var blocked: Dictionary = level.solid_cells()
+	for cell: Vector2i in _plug_cells(level):
+		if plugs_solid:
+			blocked[cell] = true
+		else:
+			blocked.erase(cell)
+
+	# Bounded by the box the fence actually builds: walls at the sides, floor at
+	# the bottom, and `ceiling_headroom` tiles of air above the highest tile. That
+	# headroom is part of the question rather than a detail - a level that leaves
+	# a walkable gap over its own walls can be climbed over with a tall enough
+	# block tower, and the fill finds that route exactly as a player would.
+	var used: Rect2i = level.ground.get_used_rect()
+	var headroom: int = level.ceiling_headroom
+	var area := Rect2i(used.position - Vector2i(0, headroom),
+		used.size + Vector2i(0, headroom))
+	var seen := {start: true}
+	var queue: Array[Vector2i] = [start]
+	while not queue.is_empty():
+		var cell: Vector2i = queue.pop_back()
+		for step in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var next: Vector2i = cell + step
+			if seen.has(next) or blocked.has(next) or not area.has_point(next):
+				continue
+			seen[next] = true
+			queue.append(next)
+	return seen
+
+
+## Every cell holding something the right hand can remove: a breakable wall, or
+## a loose block the level was authored with.
+func _plug_cells(level: Node) -> Dictionary:
+	var out := {}
+	for w: BreakableWall in level.breakable_walls():
+		out[Level.cell_of(w.position)] = true
+	for child in level.get_children():
+		if child is RigidBody2D and child.is_in_group("destructible"):
+			out[Level.cell_of(child.position)] = true
+	return out
+
+
+## The other half of a barrier: the way past it has to work.
+##
+## `_test_tutorial_barriers` proves each level cannot be walked through, which on
+## its own is equally true of a level that cannot be finished at all. This drives
+## the intended solution with real physics instead - land a block in the ditch,
+## stand on it, beam out the tile under your own feet, load the balance and ride
+## it - and checks the player ends up where the solution says they should.
+func _test_tutorial_is_solvable() -> void:
+	print("the solution each level asks for actually works")
+
+	# --- level 2: the ditch takes blocks, and one block climbs back out -----
+	var l2 := await _open(GameFlow.LEVELS[1])
+	var p2: CharacterBody2D = l2.get_node("Player")
+	p2.global_position = Vector2(18 * 16, 13 * 16)
+	await get_tree().physics_frame
+
+	# Thrown flat off the near lip, the way a player would. Blocks are launched
+	# directly rather than through Create: `_update_aim()` rewrites `aim_dir`
+	# from the mouse every physics frame and headless has no cursor, so a forced
+	# aim does not survive to the next frame.
+	var landed := 0
+	for i in 3:
+		var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+		b.thrower = p2
+		l2.add_child(b)
+		b.global_position = Vector2(19 * 16, 12 * 16 + 8)
+		b.linear_velocity = Vector2.RIGHT * p2.throw_speed
+		for f in 45:
+			await get_tree().physics_frame
+		if is_instance_valid(b) and b.landed:
+			landed += 1
+	_ok(landed == 3,
+		"level 2: blocks thrown into the ditch come to rest in it (%d of 3)"
+			% landed)
+
+	# And the far side is one block high from the ditch floor, so a player who
+	# drops in is never stuck down there.
+	_place_block(l2, Vector2i(26, 15))
+	await get_tree().physics_frame
+	var out := await _jump_apex(p2, Vector2(26 * 16 + 8, 15 * 16))
+	_ok(out <= 13.0 * 16.0,
+		"level 2: one block off the ditch floor reaches the lip (apex %.0f vs %.0f)"
+			% [out, 13.0 * 16.0])
+	await _close(l2)
+
+	# --- level 4: beam out the floor you are standing on --------------------
+	var l4 := await _open(GameFlow.LEVELS[3])
+	var p4: CharacterBody2D = l4.get_node("Player")
+	var patch: BreakableWall = null
+	for w: BreakableWall in l4.breakable_walls():
+		if Level.cell_of(w.position) == Vector2i(20, 8):
+			patch = w
+	_ok(patch != null, "level 4: the floor patch is where the map says")
+
+	p4.global_position = Vector2(20 * 16 + 8, 8 * 16)
+	for i in 6:
+		await get_tree().physics_frame
+	_ok(p4.is_on_floor(), "level 4: the patch holds you up like any other floor")
+
+	# Aim is forced for this one, which only works with the player's own
+	# `_physics_process` off - it would overwrite `aim_dir` from the (absent)
+	# mouse on the very next frame. The claim is about the beam's reach, not
+	# about the player's aiming, so freezing them is honest here.
+	p4.set_physics_process(false)
+	p4.aim_dir = Vector2.DOWN
+	for i in 60:
+		p4._do_disintegrate(1.0 / 60.0)
+		await get_tree().physics_frame
+	_ok(not is_instance_valid(patch),
+		"level 4: a second of beam straight down removes the tile beneath you")
+
+	# Then the hole has to be big enough to fall through.
+	for w: BreakableWall in l4.breakable_walls():
+		w.disintegrate(9999.0)
+	await get_tree().physics_frame
+	p4.set_physics_process(true)
+	for i in 90:
+		await get_tree().physics_frame
+	_ok(p4.global_position.y > 14.0 * 16.0,
+		"level 4: and the player drops through it into the chamber (y %.0f)"
+			% p4.global_position.y)
+
+	# The exit shelf inside the chamber is the two-block climb again.
+	_place_block(l4, Vector2i(25, 14))
+	_place_block(l4, Vector2i(25, 13))
+	await get_tree().physics_frame
+	var up := await _jump_apex(p4, Vector2(25 * 16 + 8, 13 * 16))
+	_ok(up <= 11.0 * 16.0,
+		"level 4: two blocks put the exit shelf in reach (apex %.0f vs %.0f)"
+			% [up, 11.0 * 16.0])
+	await _close(l4)
+
+	# --- level 5: load the tray, ride the other pan up ----------------------
+	var l5 := await _open(GameFlow.LEVELS[4])
+	var p5: CharacterBody2D = l5.get_node("Player")
+	var scale: BalanceScale = l5.get_node("Scale")
+	var tray: Node2D = scale.get_node("PanLeft")
+	var lift: Node2D = scale.get_node("PanRight")
+	var lift_rest: float = lift.global_position.y
+	_ok(is_equal_approx(scale.tilt_target(), 0.0),
+		"level 5: the scale starts level with nothing in it")
+
+	# Four blocks dropped into the left tray, one at a time, the way they arrive
+	# in play. The load-bearing claim is that they stay *objects*: a block that
+	# froze here would be terrain, and terrain has no weight to put on a scale.
+	var loose := 0
+	for i in 4:
+		var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+		l5.add_child(b)
+		b.global_position = tray.global_position + Vector2([-16.0, 0.0, 16.0, 0.0][i], -40.0)
+		for f in 30:
+			await get_tree().physics_frame
+		if is_instance_valid(b) and b.in_pan:
+			loose += 1
+	_ok(loose == 4,
+		"level 5: blocks in the tray stay objects instead of freezing (%d of 4)"
+			% loose)
+	_ok(scale.load_on(tray) >= 4.0,
+		"level 5: the tray weighs all four (%.0f)" % scale.load_on(tray))
+	_ok(lift.global_position.y < lift_rest,
+		"level 5: and the far pan has risen (%.0f -> %.0f)"
+			% [lift_rest, lift.global_position.y])
+
+	# Now stand in the other pan. The player counts as a block, so four is what
+	# it takes to tip it all the way with them aboard - and the pan has to carry
+	# them rather than slide out from under them.
+	p5.global_position = lift.global_position + Vector2(0, 2)
+	for f in 120:
+		await get_tree().physics_frame
+	_ok(is_equal_approx(scale.tilt_target(), 1.0),
+		"level 5: four blocks against the player is full tilt (%.2f)"
+			% scale.tilt_target())
+	_ok(p5.global_position.y <= lift_rest - 24.0,
+		"level 5: the rising pan carries the player up with it (%.0f -> %.0f)"
+			% [lift_rest, p5.global_position.y])
+
+	# And from up there the exit shelf is a step across.
+	var top := await _jump_apex(p5, p5.global_position)
+	_ok(top <= 8.0 * 16.0,
+		"level 5: the shelf is in reach from the raised pan (apex %.0f vs %.0f)"
+			% [top, 8.0 * 16.0])
+
+	# The step beside the pan is two tiles so the loaded pan can be boarded from
+	# it. Any taller and it would reach the shelf on its own, and the balance
+	# would be scenery.
+	var step_top := 11.0 * 16.0
+	_ok(l5.solid_cells().has(Vector2i(49, 11))
+			and not l5.solid_cells().has(Vector2i(49, 10)),
+		"level 5: the step beside the lift is two tiles tall")
+	_ok(step_top - _jump_height(p5) > 8.0 * 16.0,
+		"level 5: and the shelf is out of reach from it (apex %.0f vs %.0f)"
+			% [step_top - _jump_height(p5), 8.0 * 16.0])
+	_ok(step_top - _jump_height(p5) <= lift_rest - scale.travel + 3.0,
+		"level 5: but the fully raised pan is not (apex %.0f vs deck %.0f)"
+			% [step_top - _jump_height(p5), lift_rest - scale.travel + 3.0])
+	await _close(l5)
+
+
+## Put a landed block in a cell, the way a thrown one ends up: frozen, on the
+## landed-block layer, snapped to the grid.
+func _place_block(level: Node, cell: Vector2i) -> RigidBody2D:
+	var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+	level.add_child(b)
+	b.global_position = Vector2(cell.x * 16 + 8, cell.y * 16 + 8)
+	b.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+	b.freeze = true
+	b.collision_layer = 8
+	b.landed = true
+	return b
 
 
 func _test_energy_limiter() -> void:
 	print("transmute energy gates Create")
-	var level := await _open("res://scenes/levels/level_01.tscn")
+	var level := await _open(GameFlow.LEVELS[0])
 	var player: Node = level.get_node("Player")
 	var start: int = get_tree().get_nodes_in_group("destructible").size()
 
@@ -191,8 +637,8 @@ func _test_energy_limiter() -> void:
 
 func _test_line_of_fire() -> void:
 	print("ranged enemies need an actual line, not just range")
-	var level := await _open("res://scenes/levels/level_02.tscn")
-	var gunner: Enemy = level.get_node("GunnerNear")
+	var level := await _open(COMBAT)
+	var gunner: Enemy = await _solo("GunnerNear")
 	var player: Node2D = level.get_node("Player")
 
 	# Stand the player right next to the gunner: clear line, nothing between.
@@ -219,7 +665,7 @@ func _test_line_of_fire() -> void:
 ## the arithmetic.
 func _test_tutorial_gap() -> void:
 	print("level 1's exit shelf needs Create, and only two blocks of it")
-	var level := await _open("res://scenes/levels/level_01.tscn")
+	var level := await _open(GameFlow.LEVELS[0])
 	var player: CharacterBody2D = level.get_node("Player")
 	var shelf_top := 7.0 * 16.0
 	var floor_top := 11.0 * 16.0
@@ -262,19 +708,28 @@ func _jump_apex(player: CharacterBody2D, from: Vector2) -> float:
 ## not a nicety: one enemy the beam can never touch soft-locks the level. Sight
 ## is now line-of-sight, so "it is on the map" no longer implies "it can be hit".
 ##
-## For every enemy in every level, look for at least one standable tile from which
+## For every enemy in every room, look for at least one standable tile from which
 ## the player would have both an unobstructed line and beam range. Standing room
 ## is any solid tile with open space above it.
+##
+## The tutorial levels contribute no enemies today, and are swept anyway: the
+## check is wired to the level list so that the first level to grow a fight is
+## covered the day it does. The fixture is what keeps the sweep honest in the
+## meantime - `checked` is asserted, because a sweep over nothing passes.
 func _test_every_enemy_is_reachable() -> void:
 	print("every enemy can be beamed from somewhere the player can stand")
-	for i in GameFlow.LEVELS.size():
-		var level := await _open(GameFlow.LEVELS[i])
+	var rooms: Array[String] = [COMBAT]
+	rooms.append_array(GameFlow.LEVELS)
+	var checked := 0
+	for path in rooms:
+		var level := await _open(path)
 		var player: Node2D = level.get_node("Player")
 		var reach: float = player.beam_range
 		var stands := _standing_spots(level)
 		var space: PhysicsDirectSpaceState2D = level.get_world_2d().direct_space_state
 
 		for e in get_tree().get_nodes_in_group("enemy"):
+			checked += 1
 			var eye: Vector2 = e.global_position + Vector2(0, e.aim_height)
 			var found := false
 			for spot in stands:
@@ -289,15 +744,15 @@ func _test_every_enemy_is_reachable() -> void:
 					break
 			_ok(found, "%s: %s is reachable" % [level.name, e.name])
 		await _close(level)
+	_ok(checked > 0, "the sweep had enemies to check (%d)" % checked)
 
 
 ## Every tile the player could stand on: a solid cell with nothing directly above.
+##
+## Asks the level for its cells rather than reading `solid_rects`, which says
+## nothing at all about a level whose tiles are authored in the scene.
 func _standing_spots(level: Node) -> Array[Vector2]:
-	var solid := {}
-	for r: Rect2i in level.solid_rects:
-		for y in range(r.position.y, r.end.y):
-			for x in range(r.position.x, r.end.x):
-				solid[Vector2i(x, y)] = true
+	var solid: Dictionary = level.solid_cells()
 	var out: Array[Vector2] = []
 	for cell: Vector2i in solid:
 		if not solid.has(cell + Vector2i.UP):
@@ -321,32 +776,51 @@ func _test_levels_are_traversable() -> void:
 			"%s: the exit is inside the playfield" % level.name)
 		await _close(level)
 
-	# Level 3's pit is the only hard traversal gate in the set: it cannot be
-	# bridged, because a block thrown into it falls past the kill plane. If the
-	# jump does not clear it, half the encounter is unreachable and the gated door
-	# never opens.
-	var l3 := await _open("res://scenes/levels/level_03.tscn")
-	var p3: CharacterBody2D = l3.get_node("Player")
-	for e in get_tree().get_nodes_in_group("enemy"):
-		e.queue_free()
-	await get_tree().physics_frame
+	# Level 1 is walked for real, rather than reasoned about: the route from the
+	# spawn to the foot of the exit shelf has to be passable, or the lesson the
+	# level is built around is never reached. Jumping as it goes, because the
+	# ledge on the way is meant to be jumped - it is the level's first lesson.
+	var l1 := await _open(GameFlow.LEVELS[0])
+	var p1: CharacterBody2D = l1.get_node("Player")
+	Input.action_press("move_right")
+	for i in 300:
+		if i % 24 == 0:
+			Input.action_press("jump")
+			await get_tree().physics_frame
+			Input.action_release("jump")
+		else:
+			await get_tree().physics_frame
+	Input.action_release("move_right")
+	_ok(p1.global_position.x > 30.0 * 16.0,
+		"level 1: running and jumping reaches the shelf (x %.0f)"
+			% p1.global_position.x)
+	await _close(l1)
 
+	# And level 2's ditch is driven at, because the whole level rests on it being
+	# uncrossable. The arithmetic says a running jump clears four tiles and the
+	# ditch is eight, but arithmetic is what every one of this project's wrong
+	# assertions had on its side - so run at it from every run-up length and
+	# check nobody lands on the far side.
+	var l2 := await _open(GameFlow.LEVELS[1])
+	var p2: CharacterBody2D = l2.get_node("Player")
 	var crossed := false
 	for run_up in 26:
-		p3.global_position = Vector2(22 * 16, 13 * 16)
-		p3.velocity = Vector2.ZERO
+		p2.global_position = Vector2(18 * 16, 13 * 16)
+		p2.velocity = Vector2.ZERO
 		await _hold(10)
 		await _hold(run_up, ["move_right"])
 		await _hold(1, ["move_right"], ["jump"])
 		await _hold(45, ["move_right"])
-		if p3.global_position.x > 30 * 16 and p3.is_on_floor():
+		if p2.global_position.x > 27 * 16 and p2.is_on_floor():
 			crossed = true
 			break
 	for a in ["move_right", "jump"]:
 		if Input.is_action_pressed(a):
 			Input.action_release(a)
-	_ok(crossed, "level 3: the 3-tile pit is clearable by running and jumping")
-	await _close(l3)
+	_ok(not crossed,
+		"level 2: the ditch cannot be jumped from any run-up (x %.0f)"
+			% p2.global_position.x)
+	await _close(l2)
 
 
 ## Run physics frames with `held` actions down. `tap` actions are pressed for one
@@ -382,7 +856,7 @@ func _release(action: String) -> void:
 
 func _test_guard_and_parry() -> void:
 	print("the guard blocks, and a well-timed guard parries")
-	var level := await _open("res://scenes/levels/level_01.tscn")
+	var level := await _open(GameFlow.LEVELS[0])
 	var player: Node = get_tree().get_first_node_in_group("player")
 
 	# --- unguarded baseline -------------------------------------------------
@@ -440,7 +914,7 @@ func _test_guard_and_parry() -> void:
 ## calling _reflect() directly, so the Area2D handoff is what gets tested.
 func _test_parry_reflects() -> void:
 	print("a parried shot changes sides")
-	var level := await _open("res://scenes/levels/level_01.tscn")
+	var level := await _open(GameFlow.LEVELS[0])
 	var player: Node = get_tree().get_first_node_in_group("player")
 	# aim_dir cannot be forced here: _update_aim() rewrites it from the mouse
 	# every physics frame, and headless has no cursor, so it points at wherever
@@ -482,7 +956,7 @@ func _test_parry_reflects() -> void:
 
 func _test_cannon() -> void:
 	print("a cannon fires on its own clock and can be beamed")
-	var level := await _open("res://scenes/test_level.tscn")
+	var level := await _open(SANDBOX)
 	var cannon: Node = level.get_node("CannonRight")
 	_ok(cannon != null, "the sandbox has a cannon")
 
@@ -527,7 +1001,7 @@ func _test_cannon() -> void:
 
 func _test_potion() -> void:
 	print("a potion heals, and declines when there is nothing to heal")
-	var level := await _open("res://scenes/test_level.tscn")
+	var level := await _open(SANDBOX)
 	var player: Node = get_tree().get_first_node_in_group("player")
 	var potion: Node = level.get_node("PotionCover")
 	_ok(potion != null, "the sandbox has a potion")
@@ -556,7 +1030,7 @@ func _test_potion() -> void:
 
 func _test_breakable_walls() -> void:
 	print("breakable walls are bodies, show damage, and leave a hole")
-	var level := await _open("res://scenes/test_level.tscn")
+	var level := await _open(SANDBOX)
 	var walls: Array = []
 	for n in level.get_children():
 		if n is BreakableWall:
@@ -586,10 +1060,28 @@ func _test_breakable_walls() -> void:
 	_ok(not is_instance_valid(w), "a fully beamed wall is gone")
 	await _close(level)
 
+	# The authored levels place their walls as instances and leave those cells
+	# unpainted by hand. Same arrangement, arrived at differently, and the same
+	# thing goes wrong if it is got wrong: a tile under a broken wall leaves
+	# invisible collision in the hole the player just made.
+	print("an authored level's walls are instances with no tile beneath them")
+	var l3 := await _open(GameFlow.LEVELS[2])
+	var authored: Array = l3.breakable_walls()
+	# Two seal the second tunnel, two seal the hidden room behind the exit.
+	_ok(authored.size() == 4,
+		"level 3 carries its four breakable tiles (%d)" % authored.size())
+	_ok(l3.breakable_rects.is_empty(),
+		"placed by hand, not expanded from a rect list at load")
+	for wall: BreakableWall in authored:
+		var at := Level.cell_of(wall.position)
+		_ok(l3.ground.get_cell_source_id(at) == -1,
+			"no tile painted under the wall at %s" % at)
+	await _close(l3)
+
 
 func _test_sandbox_prototype() -> void:
 	print("the sandbox is a prototyping space, not a test room")
-	var level := await _open("res://scenes/test_level.tscn")
+	var level := await _open(SANDBOX)
 
 	# Big enough to lay something out in. The old one was 60x14 tiles.
 	var tiles_w: float = level.bounds.size.x / 16.0

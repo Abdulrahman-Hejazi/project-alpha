@@ -593,6 +593,75 @@ def cannon():
     return strip(frames, 24, 16)
 
 
+def scale_post():
+    """16x32 pedestal for the balance in level 5: a stone column with a brass
+    pivot cap. Stone and brown rather than gold, for the same reason the cannon
+    is - gold is the player's Create colour, and the scale is furniture they
+    found rather than something they made."""
+    im = new(16, 32)
+    # splayed base, so a tall thin column does not read as floating
+    rect(im, 2, 28, 12, 4, P["stone_m"])
+    hline(im, 2, 28, 12, P["stone_l"])
+    hline(im, 1, 31, 14, P["stone_d"])
+    # shaft
+    stone_face(im, 5, 6, 6, 23, "stone_m", "stone_l", "stone_d", seed=11)
+    vline(im, 5, 6, 23, P["stone_l"])
+    vline(im, 10, 6, 23, P["stone_d"])
+    # collar and pivot cap - the one part that is not stone, so the eye lands on
+    # the thing that actually moves
+    rect(im, 3, 4, 10, 2, P["brown"])
+    hline(im, 3, 4, 10, P["brown_hi"])
+    disc(im, 7.5, 2.5, 2.6, P["brown_sh"])
+    disc(im, 7.5, 2.5, 1.6, P["brown"])
+    px(im, 7, 1, P["brown_hi"])
+    return outline(im)
+
+
+def scale_pan():
+    """48x16 tray that hangs off the balance beam. An open box drawn in wood,
+    because the player has to read at a glance that things go *in* it - a flat
+    platform would read as terrain, and terrain is the one thing in this game
+    that never moves.
+
+    Three tiles wide and deep-sided for physical reasons rather than visual
+    ones: the blocks that go in it stay loose bodies, so a narrow tray makes
+    four of them a tower that topples, and a shallow one lets a block that rides
+    up over another roll straight out."""
+    im = new(48, 16)
+    # floor
+    rect(im, 1, 11, 46, 4, P["brown"])
+    hline(im, 1, 11, 46, P["brown_hi"])
+    hline(im, 1, 14, 46, P["brown_sh"])
+    # sides, tall enough to keep a pile in
+    for x in (1, 45):
+        rect(im, x, 1, 2, 11, P["brown"])
+        vline(im, x, 1, 11, P["brown_hi"])
+    # iron bands where the hangers attach, and planking across the floor
+    for x in (4, 43):
+        vline(im, x, 11, 4, P["stone_l"])
+    for x in range(10, 40, 8):
+        vline(im, x, 12, 2, P["brown_sh"])
+    px(im, 1, 0, P["stone_h"])
+    px(im, 46, 0, P["stone_h"])
+    return outline(im)
+
+
+def scale_beam():
+    """16x6 tileable segment for the balance's arm, drawn along the Line2D the
+    scale builds between its two pans. A sprite would have to be rotated to an
+    arbitrary angle, and this project does not rotate sprites - the beam, the
+    one line in the game that is already drawn this way, is the precedent."""
+    im = new(16, 6)
+    hline(im, 0, 1, 16, P["brown_hi"])
+    hline(im, 0, 2, 16, P["brown"])
+    hline(im, 0, 3, 16, P["brown"])
+    hline(im, 0, 4, 16, P["brown_sh"])
+    for x in range(1, 16, 5):
+        px(im, x, 2, P["stone_l"])
+        px(im, x, 3, P["stone_d"])
+    return im
+
+
 def potion():
     """16x16, 4 frames of a slow bob. A pickup has to read as collectable from
     across a room, so it is the only red object that glows: enemies use red for
@@ -1178,6 +1247,9 @@ def main():
     print("level furniture")
     save(cannon(), "sprites", "objects", "cannon.png")
     save(breakable_wall(), "sprites", "objects", "breakable_wall.png")
+    save(scale_post(), "sprites", "objects", "scale_post.png")
+    save(scale_pan(), "sprites", "objects", "scale_pan.png")
+    save(scale_beam(), "sprites", "objects", "scale_beam.png")
     save(potion(), "sprites", "objects", "potion.png")
 
     print("disintegrate fx (right hand)")

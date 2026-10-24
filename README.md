@@ -162,17 +162,36 @@ patient player could always rebuild a tower and stack their way out of the level
 Energy only slows that down; the ceiling ends it. `ceiling_headroom` (in tiles) sets
 how much room is left above the highest tile.
 
+**Everything outside that box is greyed out.** `scripts/out_of_bounds.gd` draws a
+dark sheet over everything past `Level.play_area()` — the same rect the fence is
+built from and the camera is clamped to. It exists because the brick background
+is a `CanvasLayer` that fills the screen whether or not there is level behind
+it, so the void above a short level looked exactly like the room the player was
+standing in, and the edge of the world was invisible until you walked into it.
+Three descriptions of one boundary would be two too many, so the test asserts
+the shade, the fence and the camera all come from the same rect.
+
 ## Level flow
 
 `GameFlow` (autoload, `scripts/game_flow.gd`) owns the level order, progress, and
 death. Levels live in `scenes/levels/`; walking into a `Door` calls
 `GameFlow.next_level()`, and running off the end of the list returns to the menu.
-To add a level: duplicate a level scene, change the exported `solid_rects`, and add
-its path to `GameFlow.LEVELS` — the menu grows a button for it automatically.
+To add a level: duplicate a level scene, draw its tiles into the `Ground` layer,
+move the `Player` and `Door`, and add its path to `GameFlow.LEVELS` — the menu
+grows a button for it automatically.
 
-**The exit is gated on clearing the room.** A `Door` starts sealed and shows how
-many enemies are left; the level unlocks it when the last one dies. Levels that are
-pure traversal set `door_needs_clear = false` (the sandbox does).
+**A level's tiles live in the scene.** The five levels are drawn into the
+`TileMapLayer` and saved with it, so opening one in the editor shows the map, and
+editing the map is editing the level. `scripts/level.gd` paints `solid_rects` only
+into a layer that is **empty**, which is the other way to build a room: a line of
+rectangles instead of a drawing, no editor pass, and nothing to look at until it
+runs. The sandbox is built that way on purpose — its layout changes with every
+experiment — and so is the combat fixture under `devtools/`.
+
+**The exit can be gated on clearing the room.** A `Door` starts sealed and shows
+how many enemies are left; the level unlocks it when the last one dies. The five
+levels and the sandbox set `door_needs_clear = false`: there is nothing in them
+to fight, and what stands between the player and the exit is the route.
 
 **Progress.** Reaching a level unlocks it. `unlocked` is the highest index reached,
 saved to `user://progress.cfg` so it survives a restart. `Start` becomes
@@ -186,28 +205,74 @@ to the menu.
 
 ### The five levels
 
-Built to the doc's level structure. Layouts are chosen against the player's actual
-movement numbers — a jump clears ~39px of height and ~65px of gap — so a 3-tile pit
-is crossable and a shelf more than two tiles up is not.
+**They are a puzzle tutorial, and there is nothing in them to fight.** One idea
+each, in the order the verbs arrive: walk, build, unmake, unmake *downward*, then
+all of it at once. The combat levels they replaced are recorded in `TODO.md`.
 
-| # | Name | Teaches |
-|---|---|---|
-| 1 | Tutorial | Create as a platform. The exit shelf is out of jump range and reachable off two stacked blocks (asserted in `devtools/test_gameplay.gd`) |
-| 2 | Gunners | cover as the answer to incoming fire — Create a wall or use the terrain, since the beam cannot erase a shot — plus one shooter on an unreachable shelf |
-| 3 | Mixed Squad | both hands at once — melee closing while gunners hold the high ground |
-| 4 | First Mage | a fire mage's three-round bursts down a corridor of pillars |
-| 5 | Boss | the combined encounter: an earth mage (`is_boss`) whose lobbed shot arcs *over* cover, plus a wind mage, a water mage, and two humans |
+Layouts are chosen against the player's actual movement numbers — a jump clears
+~39px of height and ~65px of gap, so four tiles across is the most a run-up buys
+and two tiles up is the most a standing jump reaches. Every barrier below is
+asserted against those numbers in `devtools/test_gameplay.gd` rather than against
+the number it was designed from.
 
-Levels are data, not code — every level uses the same `scripts/level.gd` and
-differs only in exported values:
+| # | Name | Teaches | The barrier |
+|---|---|---|---|
+| 1 | First Steps | walk, jump, and Create as a platform | an exit shelf four tiles up, reachable off two stacked blocks |
+| 2 | The Ditch | a thrown block sets where it lands | an eight-tile ditch, twice what a running jump clears |
+| 3 | Unmake | the right hand clears a path | two sealed corridors: one plugged with loose blocks, one with breakable wall — and a third wall, past the exit, that seals a room nobody has to find |
+| 4 | Down | the floor is a wall you can go through | the only way into the exit chamber is two breakable tiles in its ceiling |
+| 5 | The Long Way | all of it, plus weight | ditch, then a plug, then a balance that only lifts you if you load the other tray |
+
+A hint or two is written into each level as a `Label` in world space, placed where
+it is needed rather than at the start. There is no tutorial for the guard, because
+nothing in these five rooms attacks — it waits for the first level that does.
+
+**The hidden room** (`scenes/hidden_room.tscn`, `scripts/hidden_room.gd`) is in
+level 3, two tiles past the exit: a dead end in the rock with two cracked tiles
+in it, and a room behind them. The room is real from the first frame — its air
+and its floor are in the map, and the flood-fill test proves the only way in is
+through the wall — but a grey sheet is drawn over it
+until the seal breaks, then fades out. It finds its own wall (any breakable
+touching its rect) rather than being wired to one by hand, and any hole is
+enough: waiting for the last tile of a two-tile seal would mean telling a player
+who has already looked through the gap that there is nothing there.
+
+The room is **optional** and the test says so: the exit is before it, and
+clearing the plugs that are actually on the route leaves the secret sealed.
+
+**The balance** (`scenes/scale.tscn`, `scripts/scale.gd`) ends level 5. Two trays
+on an arm: load one and the other rises, with the player riding it to the exit
+shelf. It is the first thing in the game that asks what a block *weighs* rather
+than where it is, so the four blocks a full energy pool buys are spent as
+counterweight instead of as floor.
+
+It is **weighed, not simulated**. A pinned `RigidBody2D` arm would be the obvious
+build and does not work: a `CharacterBody2D` has no mass as far as the physics
+server is concerned, so the player could stand in a tray and the arm would never
+notice them. The load on each side is counted instead — a block is worth one, the
+player one — and the trays are moved to match. They are `AnimatableBody2D` with
+`sync_to_physics`, so everything the player can see is still physical: the tray
+carries whatever is standing in it.
+
+The other half of the mechanic is in `created_block.gd`: **a block that lands in
+a tray does not freeze.** Freezing into terrain is what makes a thrown block
+useful everywhere else, and it is exactly wrong here — terrain has no weight, and
+a frozen block would hang in the air the moment the tray moved out from under it.
+A block in a tray joins the landed-block layer without freezing, so blocks pile
+on each other and the player can stand on the pile, and it stays an object for
+good: there is no moment afterwards at which turning it back into wall would be
+right.
+
+Levels are scenes, and every one uses the same `scripts/level.gd`:
 
 | Export | Meaning |
 |---|---|
-| `solid_rects` | solid tile rectangles, in tile coords |
-| `target_cells` | loose blocks to shoot |
+| `solid_rects` | solid tile rectangles, in tile coords — only painted into an empty layer, and empty on all five levels |
+| `breakable_rects` | the same, for breakable walls; the five levels instance `breakable_wall.tscn` by hand instead |
+| `target_cells` | loose blocks to shoot; likewise instanced by hand in a level you want to be able to read |
 | `fall_margin` | drop below the lowest tile before a fall kills you |
-| `door_needs_clear` | gate the exit on defeating every enemy (default on) |
-| `ceiling_headroom` | tiles of room above the highest tile before the ceiling |
+| `door_needs_clear` | gate the exit on defeating every enemy (default on, off in all five) |
+| `ceiling_headroom` | tiles of room above the highest tile before the ceiling — **0** in all five, because a gap over a wall is a route over it |
 
 ## Enemies
 
@@ -252,9 +317,8 @@ ray used to read *clear* through a wall the enemy was touching, because Godot's
 `intersect_ray` ignores a collider the ray starts inside and the muzzle sits 10px
 in front of the body; the query now sets `hit_from_inside`. Melee contact range
 used to drop the Y axis, making it an infinitely tall column rather than a circle,
-so an enemy hit you through the block you were standing on — exactly the cover
-level 1 teaches you to build. Both have live reproductions in
-`devtools/qa_probes.tscn`, which report CLEAR.
+so an enemy hit you through the block you were standing on. Both have live
+reproductions in `devtools/qa_probes.tscn`, which report CLEAR.
 
 **The beam reaches bodies in contact with you.** Its cast starts `CONTACT_REACH`
 (16px) *behind* the hand rather than at it. Nothing stops an enemy standing
@@ -299,10 +363,10 @@ mush; diagonal shots keep their travel direction, just not a tilted sprite.
 ```
 assets/         generated pixel art + the generator (assets/tools/pixelforge.py)
 assets/ui/      HUD art, the generated bitmap font, and theme.tres
-scenes/         player, enemy, door, created_block, damage_number, fx_burst, menus
-scenes/levels/  level_01 .. level_05
+scenes/         player, enemy, door, created_block, scale, hidden_room, damage_number, fx_burst, menus
+scenes/levels/  level_01 .. level_05 — tiles drawn into each scene, not painted at load
 scripts/        one script per scene, plus the GameFlow autoload
-devtools/       headless checks — never loaded by the game itself
+devtools/       headless checks + combat_room.tscn — never loaded by the game itself
 ```
 
 ## UI font
@@ -325,15 +389,40 @@ a build to ship.
 ```
 godot --headless --path . devtools/check_project.tscn   # every script parses, every scene instantiates
 godot --headless --path . devtools/test_gameplay.tscn   # the rules that are easy to break
+godot --headless --path . devtools/qa_tutorial.tscn     # adversarial pass over the five levels
+godot --headless --path . devtools/qa_sandbox.tscn      # adversarial pass over the sandbox
 godot --headless --path . devtools/qa_probes.tscn       # one repro per known bug
 godot --path . devtools/shot.tscn -- res://scenes/main_menu.tscn out.png 30
 ```
 
 `test_gameplay.tscn` covers the exit gate, the world fence and camera box, the kill
 plane, the boss bar binding, the energy limiter, line-of-fire blocking, level 1's
-two-block jump, that every enemy in every level can be beamed from somewhere the
-player can stand, and that every level can be entered and crossed. It exits
-non-zero on failure, as does `check_project.tscn`.
+two-block jump, that every enemy in every room can be beamed from somewhere the
+player can stand, and that every level can be entered and crossed. It also asserts
+what makes the five levels a tutorial: no enemies, an exit that opens on its own,
+tiles that are in the scene rather than painted at load, and — for each level — the
+one barrier it is built around, measured against what the player can actually do.
+A level whose obstacle can be walked around fails here. It exits non-zero on
+failure, as does `check_project.tscn`.
+
+The rules that are *about* enemies need enemies, and the levels no longer have
+any, so they stage in **`devtools/combat_room.tscn`**: a fixture with a pit, a
+ledge, a gated exit and one of each archetype. It is not on the level chain and
+nothing navigates to it. Tests pick the one enemy they are measuring and free the
+rest — a full roster will otherwise answer the question for them.
+
+`qa_tutorial.tscn` is the adversarial pass over the five levels, and like
+`qa_sandbox.tscn` it is **deliberately not written to pass**: `test_gameplay`
+asks whether each barrier obstructs and whether its intended solution works,
+while this asks the questions a player asks by accident — standing under the
+thing that moves, breaking half of it, running out of energy at the bottom of a
+hole, walling yourself in. It reports PASS / FAIL / BLOCKED, and BLOCKED is the
+serious one: a zone the player cannot get through makes everything past it
+unreachable.
+
+It currently reports **28 pass / 3 fail**, and the failures are real — one
+open defect (E, the beam) written up in `TODO.md` under *Bugs found in
+testing*. The four on level 5's balance are fixed. Read that section before changing the balance.
 
 `qa_probes.tscn` is the other half: one live reproduction per entry in TODO.md's
 *Bugs found in testing*, printing REPRO while a defect is present and CLEAR once it

@@ -2,16 +2,31 @@
 
 ## Open tasks at a glance
 
-Snapshot taken 2026-10-12: **14 open, 44 done.** This is an index, not a second
+Snapshot taken 2026-10-21: **15 open, 51 done.** This is an index, not a second
 source of truth — every entry below is written out in full further down, and
 this list has to be updated by hand when one is closed. If it ever disagrees
 with the body of the file, the body wins.
 
-Every open item is now one of three things: **work that needs a human decision**
-(a name, a balance playtest, an art direction), **work that needs assets or
-credentials** (hand-drawn pixel art, audio, an Android keystore), or **a
-deliberate trade-off** recorded under Observations that wants a ruling rather
-than a fix. Nothing here is blocked on plumbing.
+Open items come in four kinds: **defects** found by the tutorial QA pass on
+2026-10-20, **work that needs a human decision** (a name, a balance playtest, an
+art direction), **work that needs assets or credentials** (hand-drawn pixel art,
+audio, an Android keystore), and **deliberate trade-offs** recorded under
+Observations that want a ruling rather than a fix.
+
+Two of the five defects were serious - level 5 could not be finished the way it
+told you to, and standing under the balance trapped the player in the floor -
+and both were fixed on 2026-10-21, along with C and D. One is left (E), a
+rough edge rather than a blocker. Everything else on the list is still unblocked by code.
+
+### Defects (1) — from the tutorial QA pass
+
+A (the loaded balance could not be boarded), B (a descending tray crushed the
+player into the floor), C (thrown blocks bounced out of the tray) and D (a
+block that touched a tray never became terrain) are fixed; see their entries.
+
+| # | Defect | Severity |
+|---|---|---|
+| E | The beam can eat the block at your back instead of the one you aimed at | inconsistent, 2px margin |
 
 ### Needs a decision or a playtest (4)
 
@@ -43,15 +58,17 @@ queue. Each works as coded; what is open is whether it should.
 | 11 | The player and enemies do not collide |
 | 12 | A block landed in your own cell shoves you sideways out of it |
 | 13 | Every room is passive until you walk into it — *cannons answer this where they are placed; only the sandbox has them* |
-| 14 | Level placement for health potions — *the pickup works; where they belong in levels 1-5 is balance* |
+| 14 | Level placement for health potions — *the pickup works and the sandbox has two; the five tutorial levels have no potion in them, because nothing in them can hurt you. Where one belongs waits on the first level with a hazard* |
 
 ### Where to start
 
-The groundwork is finished, so the next move is **content, not plumbing**: the
-sandbox is now a place to try the puzzle ideas in the brainstorm below, and the
-cheapest next step is to build one of the no-new-code puzzles there and find out
-whether it is fun. If it is, the loose-crate decision under "The decision that
-blocks the others" is what unlocks the rest.
+The groundwork is finished, so the next move is **content, not plumbing**. The
+five levels are a puzzle tutorial as of 2026-10-20 — walk, build, unmake, unmake
+downward, then all three — so the game now opens by teaching its own verbs, and
+the next question is what comes *after* the tutorial. The sandbox is where to
+answer it: build one of the no-new-code puzzles from the brainstorm below and
+find out whether it is fun. If it is, the loose-crate decision under "The
+decision that blocks the others" is what unlocks the rest.
 
 ## Phase 2 — mobile, and a physics puzzle game
 
@@ -195,7 +212,10 @@ cheapest way to find out whether any of this is fun:
   method — the interface already exists.
 - **Pressure plate** that opens at N mass. Each tile costs energy, so "how much
   do I spend" is the puzzle.
-- **Seesaw / lever**, which uses throw velocity directly.
+- **Seesaw / lever**, which uses throw velocity directly. *Built as the
+  balance in level 5 (2026-10-20), though not the way this line imagined it:
+  what moves the arm is counted weight, not throw velocity. See the entry under
+  Phase 2 tasks.*
 - **Counterweight lift** — fill a bucket, ride the other side up.
 - **Roll a ball to a goal**, sculpting the track by creating to raise and
   disintegrating to lower. The one where both hands are exactly equal, and it
@@ -601,6 +621,315 @@ to retry an experiment there.
         (`scripts/game_flow.gd:17`), and a reset button is a second way into the
         same path.
 
+- [x] **The five levels are a puzzle tutorial, and their tiles live in the
+      scene** (2026-10-20). Two requests, and they turn out to be the same one.
+
+      The levels were the Phase 1 combat run — Tutorial, Gunners, Mixed Squad,
+      First Mage, Boss — in a game that stopped being about combat in Phase 2.
+      Every one of them was a room with enemies in it and a door that stayed
+      sealed until they were dead. They are now five puzzles with nothing to
+      fight, one idea each, in the order the verbs arrive:
+
+      | # | Name | The idea | The barrier |
+      |---|---|---|---|
+      | 1 | First Steps | walk, jump, and Create as a platform | the exit shelf is 4 tiles up; a jump reaches 2 |
+      | 2 | The Ditch | a thrown block sets where it lands | an 8-tile ditch; a running jump clears 4 |
+      | 3 | Unmake | the right hand clears a path | two sealed corridors, one plugged with loose blocks, one with breakable wall — plus a sealed room past the exit |
+      | 4 | Down | the floor is a wall you can go through | the exit chamber's only opening is two breakable tiles in its ceiling |
+      | 5 | The Long Way | all of it, plus weight | ditch, then a plug, then a balance that will not lift you until the other tray is loaded |
+
+      The hints are `Label` nodes in world space, placed at the obstacle rather
+      than at the spawn. **The guard is not taught**, because nothing in these
+      five rooms attacks — it has to wait for the first level that does, and
+      that is a real hole in the tutorial rather than an oversight.
+
+      **Tiles are authored in the scene now.** `level.gd` used to paint every
+      level from `solid_rects` at `_ready()`, which meant opening a level in the
+      editor showed an empty `TileMapLayer` and a line of numbers: the level
+      only existed while the game was running, and could not be checked by
+      looking at it. The five levels carry their own `tile_map_data`, and
+      `_paint_tiles()` now returns early on a layer that already has cells, so
+      the two ways of building a room coexist and neither can eat the other.
+      `solid_rects` is still right for the sandbox and for the test fixture,
+      where the layout changes constantly and nobody needs to look at it.
+
+      The same split applies to the things that are not tiles: breakable walls
+      and loose blocks are instanced as children in these levels rather than
+      expanded from `breakable_rects` / `target_cells`, for the same reason —
+      a level you can read is a level whose contents are in it.
+
+      The maps, as they were drawn. `#` solid, `B` breakable, `o` loose block,
+      `P` spawn, `D` exit. These are a record of the design, not a source: the
+      scenes are the source, and editing one in the editor is the way to change
+      it.
+
+      ```
+      level 1 - First Steps   40x14
+      #......................................#
+      #......................................#
+      #......................................#
+      #......................................#
+      #......................................#
+      #......................................#
+      #..................................D...#
+      #..............................#########
+      #......................................#
+      #...........####.......................#
+      #..P.......####........................#
+      ########################################
+      ########################################
+      ########################################
+
+      level 2 - The Ditch   48x18
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..............................................#
+      #..P.......................................D...#
+      ###################........#####################
+      ###################........#####################
+      ###################........#####################
+      ################################################
+      ################################################
+
+      level 3 - Unmake   46x16
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #........#####..........#####..........#######
+      #..........o..............B.............B....#
+      #..P.......o..............B..........D..B....#
+      ##############################################
+      ##############################################
+      ##############################################
+
+      level 4 - Down   40x17
+      #......................................#
+      #......................................#
+      #......................................#
+      #......................................#
+      #......................................#
+      #......................................#
+      #......................................#
+      #..P...................................#
+      ####################BB##################
+      ##############...................#######
+      ##############..............D..#########
+      ##############............##############
+      ##############...................#######
+      ##############...................#######
+      ##############...................#######
+      ########################################
+      ########################################
+
+      level 5 - The Long Way   60x18
+      #.........................#####............................#
+      #.........................#####............................#
+      #.........................#####............................#
+      #.........................#####............................#
+      #.........................#####............................#
+      #.........................#####............................#
+      #.........................#####............................#
+      #.........................#####.......................D....#
+      #.........................#####..................###########
+      #.........................#####............................#
+      #.........................#####............................#
+      #...........................B..............................#
+      #..P........................B.......#............#.........#
+      ############.......#########################################
+      ############.......#########################################
+      ############.......#########################################
+      ############################################################
+      ############################################################
+      ```
+
+      **`ceiling_headroom` is 0 on all five, and that is load-bearing.** The
+      default 2 leaves two tiles of air above the highest tile, which is fine in
+      a room whose walls are short — and a hole in every room whose walls reach
+      the top of the map. A player who stacks a tall enough tower walks over the
+      plug instead of unmaking it, and three of these five levels are built
+      around a plug. The test below found it; it was not noticed by eye.
+
+      **What the tests assert now**, because the barriers are the levels:
+
+      - no enemies, `door_needs_clear` off, and an exit that is open on frame
+        one, for all five;
+      - `solid_rects` empty and the tile layer non-empty, for all five — a level
+        that went back to run-time painting would stop being checkable in the
+        editor, and that is the half of this work that has no other guard;
+      - the shelf heights and the ditch width measured against the player's own
+        `jump_velocity`, `gravity` and `speed`, rather than against the numbers
+        the maps were drawn from;
+      - a flood fill of the open space for levels 3, 4 and 5: with the plugs
+        counted as solid the exit is in a different pocket of air than the
+        spawn, and with them counted as air it is reachable. The difference
+        between those two answers *is* the right hand, and a gap anywhere else
+        in the wall shows up as the exit being reachable with the plugs still
+        standing;
+      - level 2's ditch is driven at from every run-up length, because "a jump
+        clears four tiles and the ditch is eight" is arithmetic, and arithmetic
+        was on the side of every wrong assertion this project has shipped.
+
+      **The dev suites needed a room with enemies in it.** `test_gameplay`,
+      `qa_probes`, `qa_shots` and `qa_metrics` all borrowed their enemies from
+      whichever level had the right archetype — level 1's melee, level 2's
+      gunner, level 5's mages — so an enemy-free tutorial would have quietly
+      emptied a bug-regression suite rather than failing it. They now stage in
+      **`devtools/combat_room.tscn`**: a flat hall with a pit, a ledge, a gated
+      exit and one of each archetype, which is not on the level chain and which
+      no level redesign can break.
+
+      One hazard came with it. The roster is full, so a probe that asks "did the
+      melee enemy hit the player" gets an answer written by whichever enemy
+      happened to be in range — the same shape as the parry probe that tracked
+      the wrong cannon's shot (recorded under the sandbox pass below). Both
+      suites grew a `_solo()` that frees everything but the enemy under test,
+      and every probe that measures one archetype calls it.
+
+      `qa_metrics` was already stale in a way nobody had noticed: its
+      time-to-kill list asked level 5 for `BossEarthMage`, which had been
+      deleted from the game when the Archmage went. It reads the fixture now.
+
+- [x] **A balance, and the first object in the game with weight**
+      (2026-10-20). `scenes/scale.tscn`, placed at the end of level 5. Two trays
+      on an arm: load one and the other rises, with the player riding it up to
+      the exit shelf.
+
+      It is the first thing here that asks what a created block *weighs* rather
+      than where it is. Create has always been a way to make floor; the four
+      blocks a full pool buys are spent as counterweight instead, which is the
+      "same budget, opposite answers" idea from the brainstorm above arriving
+      without the block-scaling machinery it was written for.
+
+      **It is weighed, not simulated, and that is a decision rather than a
+      shortcut.** The obvious build is a `RigidBody2D` arm on a `PinJoint2D`,
+      and it cannot work: a `CharacterBody2D` has no mass as far as the physics
+      server is concerned, so the player could stand in a tray and the arm would
+      never feel them. Mass would have to be faked back in with an applied force
+      anyway, so the load on each side is counted instead — a block is worth one,
+      the player one — and the trays are moved to match. Everything visible is
+      still physical: the trays are `AnimatableBody2D` with `sync_to_physics`,
+      so they carry whatever is standing in them, player or pile.
+
+      Three things fell out of building it that are worth keeping:
+
+      - **A block that lands in a tray does not freeze.** Freezing into terrain
+        is what makes a thrown block useful everywhere else and it is exactly
+        wrong here: terrain has no weight, and a frozen block would hang in the
+        air the moment the tray moved out from under it. This is a narrow
+        version of the loose-crate proposal under "The decision that blocks the
+        others" — taken only as far as one machine needed, and not a ruling on
+        the general question.
+      - **Blocks in flight share one collision layer that nothing else sees**,
+        so four of them dropped into a tray occupied the same space: the pile
+        was four bodies wearing each other. A block that settles in a tray joins
+        the landed-block layer *without* freezing, which is what makes a pile a
+        pile — and incidentally lets the player stand on their own load.
+      - **Only the bottom layer of a pile touches the tray.** Weighing by
+        contact therefore stopped counting at three blocks. The load is read off
+        a tall `Area2D` column above each tray instead, with the player counted
+        only while `is_on_floor()` — the column has to be tall for the blocks,
+        and without that condition a jump over a tray leans on it from the air.
+
+      The arm is a **`Line2D`**, not a sprite. A balance sits at whatever angle
+      its load puts it at, and nothing in this project rotates a sprite freely —
+      the cannon snaps to right angles because a 24x16 sprite resamples into
+      mush. The player's beam is already drawn as a textured line, so it was the
+      precedent as well as the easy answer.
+
+      The tray is 48px wide and deep-sided after watching blocks escape it: at
+      24px four loose 16px blocks are a tower that topples, and over a shallow
+      rim a block that rides up over another rolls straight out. Three side by
+      side and one on top is stable, and it is exactly the opening burst.
+
+      Level 5 gained two single-tile steps, one beside each tray, because the
+      trays sit two tiles up and a standing jump only just clears the rim. The
+      one beside the right pan became two tiles on 2026-10-21 (defect A).
+
+      Tested by driving it: four blocks dropped in stay objects, the tray weighs
+      all four, full tilt happens with the player aboard and not before, the
+      rising tray carries them, and the exit shelf is in reach from the top of
+      the ride. `qa_shots` stages the loaded balance as a picture too, because
+      its state is a physical arrangement rather than a number — if the arm, the
+      trays and the pile ever disagree about which way it is leaning, that shows
+      up there and nowhere else.
+
+      Still open, and deliberately not guessed at: the sandbox has no balance in
+      it, so there is nowhere to prototype the next weight puzzle. That is the
+      obvious next step if this mechanic is worth keeping.
+
+- [x] **The edge of the world is visible, and level 3 has a secret**
+      (2026-10-20). Two requests, one shared idea: a grey sheet over the part of
+      the screen that is not the game.
+
+      **Outside the play area is greyed out.** The brick background is a
+      `CanvasLayer` that fills the screen whether or not there is any level
+      behind it, so the void above a short level looked exactly like the room
+      the player was standing in — level 3 is 256px tall against a 270px
+      viewport, and that last fourteen pixels of "room" was nothing at all.
+      `scripts/out_of_bounds.gd` draws over everything past
+      `Level.play_area()`, which is the tiles plus the ceiling headroom: the
+      same rect the fence is built from and the camera is clamped to.
+
+      That rect existed in three places and agreed by hand, which is two too
+      many — `_build_fence()` and `_limit_camera()` each recomputed
+      `bounds.position.y - ceiling_headroom * 16`. There is one `play_area()`
+      now and the test asserts all three still come from it.
+
+      **Level 3 has a hidden room.** Two tiles past its exit the corridor ends
+      in rock with two cracked tiles in it; behind them is a four-by-two room.
+      `scripts/hidden_room.gd` draws a grey sheet over it until the seal breaks,
+      then fades it off over half a second.
+
+      **The room is empty.** It held a potion for about an hour, until the
+      obvious objection landed: nothing in the five tutorial levels deals
+      damage, so the reward was a pickup the player could look at and never
+      use. An empty room is an honest secret; a useless one is a promise the
+      game does not keep. What goes in it is open, and waits on there being
+      something worth finding.
+
+      Four decisions in that, none of them obvious:
+
+      - **The room is real the whole time**, not spawned on reveal. Its air is
+        in the map and what changes is only whether the player can see it. That makes the seal testable the same
+        way every other plug in these levels is — a flood fill with the wall
+        counted solid, which says the room is unreachable, and the same fill
+        with it counted air, which says it is.
+      - **Greyed, not hidden.** Making the contents invisible would be cheaper,
+        but a sheet at 94% alpha ghosts the shapes behind it, so the first
+        crack reads as *something is in there* rather than as a pop-in.
+      - **Any hole opens it**, rather than the last tile of the seal. A player
+        who has broken one tile has already looked through the gap; telling
+        them there is nothing there would be a lie they can see through.
+      - **It finds its own wall.** Any breakable touching the room's rect is
+        its door, so moving either one in the editor cannot break the link.
+        Wired by `NodePath` it would have been one rename from silently never
+        opening.
+
+      The room is optional and the test says so out loud: the exit is *before*
+      it, and clearing the plugs that are actually on the route leaves the
+      secret sealed. A secret that is on the critical path is a corridor.
+
+      Level 3's map grew the rock to hold the room: the right-hand massif is
+      six tiles wide now rather than five, because at five the room's ceiling
+      stopped one tile short of the level wall and the whole thing could be
+      dropped into from the shaft above instead of opened.
+
 - [ ] **Name the game.** `project.godot` still carries
       `config/name = "project alpha"`, and it is not confined to that one line:
       `export_presets.cfg` repeats it as `application/product_name`, so the
@@ -897,15 +1226,220 @@ downloadable without an account. What is left here is presentation, not plumbing
 
 ## Bugs found in testing
 
-From QA passes on `35e8f32` (2026-09-08) and `4c2b6b4` (2026-10-08). Every entry
-has a live reproduction in `devtools/qa_probes.tscn`, which prints REPRO while
-the defect is present and CLEAR once it is gone — fix one and re-run to confirm,
-rather than re-deriving it.
+From QA passes on `35e8f32` (2026-09-08), `4c2b6b4` (2026-10-08) and the
+tutorial pass on 2026-10-20. The older entries have a live reproduction in
+`devtools/qa_probes.tscn`, which prints REPRO while the defect is present and
+CLEAR once it is gone; the new ones are in `devtools/qa_tutorial.tscn`, which
+reports PASS / FAIL / BLOCKED the way the sandbox pass does.
 
-**Nothing is open.** All of it is fixed and written up in Done below, and
+Everything from the first two passes is **fixed**, written up in Done below, and
 `qa_probes.tscn` runs clean: no REPRO anywhere. One entry was withdrawn rather
 than fixed — the "block pins you in your own cell" defect never existed, and the
 probe reporting it was measuring a wall.
+
+### Tutorial pass (2026-10-20): five defects, one still open
+
+`devtools/qa_tutorial.tscn` is an adversarial pass over the five levels, in the
+spirit of the sandbox one: it drives real input and real physics and asks the
+questions a player asks by accident — what happens if I stand under the thing
+that moves, break only half of it, run out of energy at the bottom of a hole, or
+wall myself in. It reported **17 pass / 7 fail / 0 blocked** at first, the seven
+failures being the five defects below. With A and B fixed and a check added
+for each fix, then C and D fixed and their probe rewritten, it reports
+**28 pass / 3 fail / 0 blocked**, all three for E.
+
+Read the section under it before trusting any of this: the suite's own first run
+reported eleven failures, and nine of them were the harness.
+
+- [x] **A. Level 5's balance cannot be boarded once it is loaded.** The level
+      says "four in the tray lifts you". Four in the tray puts the pan the
+      player is supposed to ride at y=147, and the step beside it tops out at
+      y=192 — a standing jump from there peaks at y=153, so the pan is six
+      pixels out of reach. Measured across the whole range:
+
+      | blocks in the tray | tilt | pan deck | climb from the step | |
+      |---|---|---|---|---|
+      | 0 | 0.00 | 179 | 13px | boardable |
+      | 1 | 0.33 | 168 | 24px | boardable |
+      | 2 | 0.67 | 158 | 34px | boardable |
+      | 3 | 1.00 | 147 | 45px | **out of reach** |
+      | 4 | 1.00 | 147 | 45px | **out of reach** |
+
+      The order is forced — loading raises the pan, and the player has to be
+      standing in it for that to be worth anything — so the designed solution is
+      the one configuration that cannot be entered. The throw range makes the
+      alternative impossible too: at 45° a block carries `v²/g` = 285²/1080 ≈
+      75px, and the trays are 128px apart, so a player standing in the right pan
+      cannot load the left one from there.
+
+      What is left is an accident: load exactly two, board at 34px, ride to 158,
+      and jump for the shelf with about a pixel to spare. That is not a puzzle,
+      it is a tolerance.
+
+      The fix is probably the step rather than the balance — two tiles instead of
+      one puts its top at y=176, which reaches the loaded pan with 29px to spare
+      and still leaves the shelf 48px away, so the balance is still the only way
+      up. Not done here: it is a level change and this was a test pass.
+
+      **Fixed 2026-10-21, as proposed:** the step beside the right pan is two
+      tiles (cell 49,11 added). A jump from it peaks at y=137, which boards the
+      fully raised pan at 147 and falls 9px short of the shelf at 128, so the
+      balance is still the only way up. `test_gameplay` asserts both sides of
+      that, and the `qa_tutorial` probe now reads the step's height off the map
+      instead of a constant. Every load from 0 to 4 is boardable.
+
+- [x] **B. Standing under a descending tray pushes the player into the floor,
+      and leaves them there.** Stand on the floor under the left tray, load it,
+      and the tray comes down on you: the player ends at y=228 with the floor
+      surface at y=208 — twenty pixels inside the tilemap — `is_on_floor()`
+      true, health untouched, and holding a direction for a second and a half
+      moves them exactly 0px. They are stuck for good.
+
+      Levels have no restart (that is deliberate — the death screen is the
+      level's contract), so the only way out is Esc to the menu and replay the
+      level. A tutorial level that can trap a player who stood in the wrong
+      place is worse than one that kills them.
+
+      The cause is the shape of the thing: the trays are `AnimatableBody2D` with
+      `sync_to_physics`, which is what makes them carry a player *up*, and the
+      same mechanism drives a player *down* into static geometry with no
+      resolution available. Options, none of them taken yet: refuse to descend
+      while something is under the tray, push the player sideways out instead,
+      or kill them (the kill plane already exists and a crush death is at least
+      legible).
+
+      **Fixed 2026-10-21 with the first option, a safety stop:** before a pan
+      sinks, `BalanceScale._blocked_below()` sweeps the space under its floor for
+      a player or a block, and if anything is there the whole arm holds where it
+      is. It carries on once the space is clear. In the probe the tray stops at
+      y=179 over the player, they walk out, and it finishes coming down to 208.
+      Not covered: a *rising* pan carrying the player into a ceiling. Level 5
+      has nothing above either pan, so it cannot happen there, but a balance
+      placed under a ledge would need the same check upwards.
+
+- [x] **C. A block thrown at a tray bounces out of it.** Four blocks thrown flat
+      at the left tray from the step beside it — at the player's own
+      `throw_speed`, which is how they arrive in play — all four touched the
+      tray and all four came to rest *outside* it, 30 to 80px back along the
+      floor. The tray's reading afterwards: zero.
+
+      Dropping them in from directly above works, which is what every passing
+      test in `test_gameplay` does, and that is the hole this found: the tray
+      can only be loaded from one direction, and the hint over it does not say
+      so. The rim is 10px and a 16px block arriving at rim height rides up and
+      over it.
+
+      **Resolved 2026-10-21, mostly as a probe defect, with a real bug under
+      it.** A flat throw at deck height is a throw into the outside of the rim:
+      the rim is a wall and stops it, which is what a rim is for. The probe was
+      rewritten to throw through the player's own Create, at each of the nine
+      aim steps from flat to straight up, from the step and from the floor.
+      Blocks land in the tray at aim steps 4, 6 and 7 from the step (45°, 67.5°,
+      78.75°) and 5 and 6 from the floor. Four in a row from the step all stay
+      in at steps 6 and 7, which is full tilt; 45° only gets its first block in
+      by clipping the rim, and the rest sail over. So the tray is loaded by
+      lobbing, and the hint stands without changing it.
+
+      The real bug was that every miss was still litter, which was D, and that
+      the scale weighed whatever sat in its load column, frozen or not. A miss
+      that set against the outside of the rim was terrain the scale counted.
+      `load_on()` now weighs only blocks that are not frozen.
+
+- [x] **D. A block that has touched a tray never becomes terrain again.** The
+      rule that makes the balance work — a block in a pan stays an object rather
+      than freezing — is written as "once in a pan, never terrain", so a block
+      that bounces off a rim and lands on the floor stays a loose dynamic body
+      for the rest of the level. It cannot be stood on reliably and cannot be
+      built with, so a missed throw does not just waste 25 energy, it leaves
+      litter.
+
+      Fix is probably "stop being in-pan when no pan is under you any more",
+      which means the state has to be re-checked rather than latched. Recorded
+      rather than guessed at, because the latch is also what stops a block
+      flickering between object and terrain while a tray tips.
+
+      **Fixed 2026-10-21 as proposed.** `created_block._check_still_in_pan()`
+      re-checks every frame: in-pan means inside some pan's `Load` column, the
+      same test the scale weighs by. Out of every column for six frames, the
+      block lands, at once if it is resting on something, otherwise on its next
+      contact. The six frames are the anti-flicker the latch used to provide. A
+      block deep in a tipping tray never leaves its column, since the column
+      moves with the tray.
+
+      Fixing it surfaced a second problem: snapping moves a landing block up to
+      8px, and a block that came to rest just outside the rim was snapped
+      *into* it, frozen as terrain under the tray's floor. With B's safety stop
+      that holds the tray up for good. `_land()` now takes the nearest
+      neighbouring cell when the snapped one overlaps a pan (`_clear_of_pans()`).
+
+      One consequence to know about: B's stop counts frozen blocks too, so a
+      block thrown *under* the tray (easy from the floor beside it) holds the
+      tray up until it is beamed away. That is deliberate. It is what a real
+      tray resting on a block does, and the alternative is a pan sliding
+      through terrain.
+
+      Probed by `_probe_block_knocked_out_of_the_tray` and by the throw sweep
+      above, which asserts no throw ends loose outside the tray.
+
+- [ ] **E. The beam can eat the block at your back instead of the one you aimed
+      at.** Stand in a one-tile gap with a destructible on each side, press
+      against the right-hand one, aim right: the block *behind* the player
+      disintegrates.
+
+      It is `CONTACT_REACH` doing its job — the cast starts 16px behind the hand
+      so that a body standing inside the player can be hit, and `player.gd`
+      deliberately does not skip things behind you *if they are destructible*
+      (it only skips world geometry). With the player pressed against one wall,
+      the cast's 4px-radius shape starts inside the other one, and "nearest to
+      the origin" then picks the wrong block.
+
+      The margin is about two pixels: the same test with the player centred in
+      the gap eats the block in front, as intended. That inconsistency is the
+      defect — which block the beam takes depends on sub-tile position, and the
+      player has no way to read that.
+
+      No shipped level has this geometry today (level 3's plugs are single
+      columns with open corridor behind), so it costs nothing right now. It will
+      cost something the first time a player walls themselves in and beams their
+      way out, which is a thing the sandbox explicitly encourages.
+
+
+### What the suite got wrong first, which was more than it got right
+
+Recorded because it is the fourth time in this project that a harness has been
+the thing at fault, and the shape is always the same.
+
+The first run reported **eleven failures**. Nine of them were one bug, and it was
+mine: the level-1 probe runs the player right along the exit shelf, which walks
+them into the door, which calls `GameFlow.next_level()` for real. The level that
+loads is parented to `/root` rather than to the harness, so it survived every
+`_close()` — and a second level standing in the same coordinates as the one
+under test is *solid*. Level 1's floor, three tiles above everything, produced:
+a one-tile hole that could not be fallen through, a ditch that could not be
+climbed out of, a chamber floor that could not be stood on, a tray that appeared
+to crush the player, and four blocks that froze in mid-air short of the tray.
+
+All five of those were "the game is broken" verdicts about a game that was fine.
+`qa_probes.gd` had already hit this exact trap and had `_discard_navigation()`
+to deal with it; this suite now has the same.
+
+The other two were ordinary staging errors, and both are instructive:
+
+- The level-3 probe placed its blocks *around* a standing player, which shoves
+  them sideways into one of the blocks (TODO's own standing trade-off), and then
+  blamed the beam for eating the block the player was embedded in — which is
+  precisely what `CONTACT_REACH` is for. Staged the other way round (blocks
+  first, player second) the defect that is left is E above, which is real but
+  much narrower than the original claim.
+- The boarding probe checked `|player.x - pan.x| < 28` and `y < 208` for
+  "aboard", and a player standing on the floor beside the pan satisfies both. It
+  reported PASS for boarding a pan the player had never got onto, then FAIL for
+  the ride that never happened. It measures the climb against the jump arc now,
+  and reports a table rather than a verdict.
+
+The lesson is the one already in this file, and it keeps being true: **assert the
+consequence, and make the staging prove itself.** A probe that passes is not
+evidence until you have seen it fail for the right reason.
 
 ## Observations from testing
 

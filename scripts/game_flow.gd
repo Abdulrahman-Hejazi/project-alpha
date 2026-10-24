@@ -2,8 +2,9 @@ extends Node
 ## Autoload. Owns which level is current, which levels the player has unlocked,
 ## and what happens when they die.
 ##
-## The POC is the 5 levels of game_design_doc.md's level structure. Finishing the
-## last one shows the victory screen.
+## The chain is five levels - a puzzle tutorial, one new idea each, no enemies -
+## and finishing the last one shows the victory screen. They are also the levels
+## that teach the two hands, so their order is the order the verbs arrive in.
 
 const MENU := "res://scenes/main_menu.tscn"
 const SANDBOX := "res://scenes/test_level.tscn"
@@ -25,14 +26,17 @@ const LEVELS: Array[String] = [
 	"res://scenes/levels/level_05.tscn",
 ]
 
-## Titles from the doc's level structure, so the menu and the death screen name
-## the fight rather than just numbering it.
+## One per level, so the menu and the death screen name the room rather than
+## just numbering it. The old titles named the encounter - "Gunners", "Mixed
+## Squad", "Boss" - because the levels were a combat run. They are a puzzle
+## tutorial now, with nothing in them to fight, so each is named for the thing
+## it teaches.
 const LEVEL_TITLES: Array[String] = [
-	"Tutorial",
-	"Gunners",
-	"Mixed Squad",
-	"First Mage",
-	"Boss",
+	"First Steps",
+	"The Ditch",
+	"Unmake",
+	"Down",
+	"The Long Way",
 ]
 
 signal level_changed(index: int)

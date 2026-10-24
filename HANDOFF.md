@@ -1,4 +1,4 @@
-# Handoff — Phase 2, as of 2026-10-13
+# Handoff — Phase 2, as of 2026-10-20
 
 Written for whoever picks this up next, including a future me. It is a narrative
 of how the project got where it is and what will bite you; it is **not** the
@@ -7,8 +7,8 @@ carries the full puzzle brainstorm; `game_design_doc.md` records the original
 decisions and a "Superseded by the build" section for the ones that have moved.
 Where this document and those disagree, they win.
 
-All work sits on branch **`feature/phase_2`**, five commits, **not pushed**.
-`main` is untouched at `48771ff`.
+All work sits on branch **`feature/phase_2`**, **not pushed**. `main` is
+untouched at `48771ff`.
 
 ---
 
@@ -24,6 +24,11 @@ obstacle among several. That reframing is the reason for most of what follows �
 the Archmage is gone from level 5 because a puzzle game's climax should not be a
 boss duel, and cannons exist because a puzzle can be built against a metronome
 in a way it cannot be built against something that wakes on sight.
+
+**The five levels are a puzzle tutorial as of 2026-10-20**, with nothing in them
+to fight: First Steps, The Ditch, Unmake, Down, The Long Way. That is the first
+piece of the game to follow the reframe all the way through rather than running
+alongside it, and it is described below.
 
 The groundwork is finished. **Nothing left on the list is blocked on code.**
 
@@ -48,6 +53,67 @@ Five mechanics, all tested, all in `TODO.md` with the reasoning:
 
 Transmute regen was cut 22/s → 14/s at the same time, which matters more than it
 looks: every "build under a rate limit" puzzle idea is a function of that number.
+
+## The levels, and why they are drawings now
+
+Two things changed together, because they are the same request: a level should
+be a puzzle, and a level should be something you can open and look at.
+
+Each of the five teaches one idea and is built around one barrier — a shelf out
+of jump range, a ditch twice as wide as a running jump, a corridor plugged with
+something you have to unmake, and at the end a balance you have to load before it
+will lift you. `TODO.md` carries the maps and the reasoning; the
+short version is that nothing in them attacks, and the exits are open from the
+first frame, because what holds the player back is the route.
+
+**Their tiles live in the scene.** `level.gd` used to paint every room from
+`solid_rects` at `_ready()`, so opening a level in the editor showed an empty
+`TileMapLayer`: the map only existed while the game was running. `_paint_tiles()`
+now returns early on a layer that already has cells, so an authored level keeps
+what it was saved with and `solid_rects` stays available for rooms nobody needs
+to look at — the sandbox, and the test fixture below. Breakable walls and loose
+blocks are instanced as children in these levels for the same reason.
+
+Two things to know before editing one:
+
+- **`ceiling_headroom` is 0 on all five, deliberately.** The default 2 leaves
+  air above the highest tile, and in a room whose walls reach the top of the map
+  that air is a route *over* every wall for anyone patient enough to build a
+  tower. Three of the five are built around a plug, so that gap would have
+  skipped the whole lesson. A test found it; nobody saw it by eye.
+- **A level's barrier is asserted, not assumed.** `test_gameplay` measures each
+  shelf and ditch against the player's own movement numbers and flood-fills the
+  open space to prove the plugged levels really are sealed. Redraw a map and it
+  will tell you if the obstacle can now be walked around.
+- **Two things are drawn rather than built.** `out_of_bounds.gd` greys out
+  everything past `Level.play_area()`, and `hidden_room.gd` greys out level 3's
+  secret until its wall comes down. Neither is a body, neither is in the
+  tilemap, and both take their rect from somewhere else — the play area from the
+  level, the room from its own `size`. If a boundary ever looks wrong, check
+  whether the fence, the camera and the shade still agree.
+- **The balance in level 5 is weighed, not simulated**, and the reason is worth
+  knowing before you try to "fix" it: a `CharacterBody2D` has no mass, so a
+  physically jointed arm would never feel the player standing in a tray. The
+  load on each side is counted; the trays are `AnimatableBody2D` so they still
+  carry what is in them. Its other half is a rule in `created_block.gd` — a
+  block that lands in a tray never freezes into terrain, because terrain has no
+  weight and would hang in the air when the tray moved.
+
+## The dev suites have their own room now
+
+Every suite used to borrow its enemies from whichever level had the right
+archetype — level 1's melee, level 2's gunner, level 5's mages. Enemy-free
+levels would therefore have quietly emptied a bug-regression suite rather than
+failing it, which is this project's signature failure mode.
+
+They stage in **`devtools/combat_room.tscn`** instead: a flat hall with a pit, a
+ledge, a gated exit and one of each archetype. It is not on the level chain and
+nothing navigates to it, so no level redesign can break a combat assertion
+again.
+
+It comes with one hazard worth remembering: the roster is full, so "did the
+melee enemy hit the player" is a question any enemy in range can answer. Both
+suites have a `_solo()` that frees everything but the one under test. Use it.
 
 ## The sandbox is the prototype surface
 
@@ -82,6 +148,7 @@ G="/d/Godot_v4.7.2-stable_win64.exe/Godot_v4.7.2-stable_win64_console.exe"
 "$G" --headless --path . devtools/test_gameplay.tscn   # TEST RESULT failures=N
 "$G" --headless --path . devtools/qa_probes.tscn       # CLEAR / REPRO per claim
 "$G" --headless --path . devtools/qa_sandbox.tscn      # SANDBOX RESULT pass/fail/blocked
+"$G" --headless --path . devtools/qa_tutorial.tscn     # TUTORIAL RESULT pass/fail/blocked
 ```
 
 **`qa_runner` is the exception.** As the current scene it deletes itself on the
@@ -94,10 +161,18 @@ Screenshots need a **real** run; `--headless` renders nothing:
 
 ```sh
 "$G" --path . devtools/shot.tscn -- res://scenes/test_level.tscn out.png 50
+"$G" --path . devtools/qa_shots.tscn -- <outdir>   # includes one of each level
 ```
 
+`qa_shots` now opens with a frame of each tutorial level at its spawn. After
+editing a map, look at those: a wrong map is obvious in a picture and invisible
+in an assertion.
+
 Clean state is: check 0, gameplay 0, sandbox 0 fail / 0 blocked, runner 0
-failures **and 0 notes**, probes 0 REPRO. The runner carried two standing NOTEs
+failures **and 0 notes**, probes 0 REPRO. **`qa_tutorial` is not clean and is
+not supposed to be yet** — it reports 28 pass / 3 fail, and all three are
+defect E, the one still open in `TODO.md`. A to D, all on level 5's balance,
+were fixed on 2026-10-21. The runner carried two standing NOTEs
 for a long time and both are now resolved, so a NOTE reappearing is a signal.
 
 ## Traps, and why they cost so much
