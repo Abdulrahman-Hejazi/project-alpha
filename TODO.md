@@ -956,7 +956,7 @@ to retry an experiment there.
       `config/name = "project alpha"`, and it is not confined to that one line:
       `export_presets.cfg` repeats it as `application/product_name`, so the
       Windows exe's properties panel says "project alpha" too, and the repo
-      itself is `project-alpha-poc`. A codename was fine for a POC; an Android
+      itself was `project-alpha-poc` (renamed `project-alpha` on 2026-12-06). A codename was fine for a POC; an Android
       listing needs a real title, and the store name is much harder to change
       after publishing than before.
 
@@ -1087,7 +1087,7 @@ block into the disposal slot instead.
 
 ## Release
 
-The repo lives at `github.com/Abdulrahman-Hejazi/project-alpha-poc` (moved from
+The repo lives at `github.com/Abdulrahman-Hejazi/project-alpha` (moved from
 GitLab on 2026-12-05), **public and
 source-available** — `COPYRIGHT.md` reserves all rights, issues are open, and
 forking and merge requests are disabled. `v0.1.0` has a Windows build attached,

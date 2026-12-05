@@ -29,8 +29,8 @@ commit it was built from. Builds are attached to releases rather than committed
 No GitHub account needed — the project is public and the release assets are
 served to anyone.
 
-[latest]: https://github.com/Abdulrahman-Hejazi/project-alpha-poc/releases/latest
-[v0.2.1]: https://github.com/Abdulrahman-Hejazi/project-alpha-poc/releases/tag/v0.2.1
+[latest]: https://github.com/Abdulrahman-Hejazi/project-alpha/releases/latest
+[v0.2.1]: https://github.com/Abdulrahman-Hejazi/project-alpha/releases/tag/v0.2.1
 
 ## Run from source
 
