@@ -122,7 +122,7 @@ somewhere to go. Zoned left to right so experiments do not interfere:
 
 | Tiles | Zone |
 |---|---|
-| 2–21 | spawn, loose blocks to shoot |
+| 2–21 | spawn, loose blocks to shoot, and three crates at 2–3 (a stack of two and one beside it) |
 | 22–29 | a ditch with a floor — too wide to jump, so you build across |
 | 34–43 | a breakable wall blocking the corridor, ledges either side |
 | 46–62 | cannon crossfire with cover pillars — the place to practise parrying |
@@ -226,10 +226,12 @@ Fourteen open tasks, none needing code:
   excludes `export_presets.cfg` precisely because the Android preset stores
   signing passwords, so that preset will only ever exist on one machine, and
   losing the keystore means never updating the listing.
-- **Five deliberate trade-offs** under "Observations from testing" — blocks
-  sealing your own exit, player/enemy non-collision, the block shove, passive
-  rooms, potion placement in levels. Each works as coded. What is open is
-  whether it *should*, which is a ruling rather than a fix.
+- **The deliberate trade-offs were ruled on 2026-10-24** — blocks may still
+  seal an exit but the door says so, the player and enemies collide, a block
+  landing on the player is caught above them, and level 5 has a cannon. Only
+  potion placement is left, and it waits on a level that is followed by
+  another. The loose crate exists, as a level object. `TODO.md` has each
+  ruling on its entry.
 
 Two things genuinely half-finished rather than out of scope, both recorded as
 open questions on the breakable-wall entry: **enemy fire does not break walls**

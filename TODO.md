@@ -2,31 +2,32 @@
 
 ## Open tasks at a glance
 
-Snapshot taken 2026-10-24: **14 open, 53 done.** This is an index, not a second
+Snapshot taken 2026-10-24: **9 open, 59 done**, plus potion placement (#14),
+which is a note on a done entry rather than a task of its own. This is an index, not a second
 source of truth — every entry below is written out in full further down, and
 this list has to be updated by hand when one is closed. If it ever disagrees
 with the body of the file, the body wins.
 
-Open items come in three kinds: **work that needs a human decision** (a name, a balance playtest, an
-art direction), **work that needs assets or credentials** (hand-drawn pixel art,
-audio, an Android keystore), and **deliberate trade-offs** recorded under
-Observations that want a ruling rather than a fix.
+Open items come in two kinds: **work that needs a human decision** (a name, a
+balance playtest, an unlockable ability), and **work that needs assets or
+credentials** (hand-drawn pixel art, audio, an Android keystore).
 
-Two of the five defects were serious - level 5 could not be finished the way it
-told you to, and standing under the balance trapped the player in the floor -
-and both were fixed on 2026-10-21, along with C and D. The fifth (E) was
-withdrawn on 2026-10-24: the probe had staged the player inside a block, and the
-beam was behaving as designed. No defects are open; nothing on the list is
-blocked by code.
+No defects are open, and nothing on the list is blocked by code. On 2026-10-24
+the deliberate trade-offs were all ruled on: blocks may still seal an exit but
+the door now says so, the player and enemies collide, a block landing on the
+player is caught above them, and level 5 has a cannon that teaches the guard.
+The loose-crate question that blocked the physics direction was settled the
+same day - crates exist, as level objects. Melee keeping one move was ruled
+deliberate.
 
 ### Needs a decision or a playtest (4)
 
 | # | Task | Why it is not code |
 |---|---|---|
-| 1 | Name the game | a naming call, and it gates the Android package name, which is permanent once published |
+| 1 | Name the game | a naming call, and it gates the Android package name, which is permanent once published. *Deferred 2026-10-24: "project alpha" stays until something ships to a store* |
 | 2 | The stat pass is a first pass, not a balanced one | the numbers are self-consistent; only play tells you if they are good |
-| 3 | No unlockable ability beyond the base two hands | the doc never settled what the ability is |
-| 4 | Enemy cover is opportunistic, and melee has one move | two entries; both are AI design, not AI plumbing |
+| 3 | No unlockable ability beyond the base two hands | the doc never settled what the ability is. *Still undecided as of 2026-10-24* |
+| 4 | Enemy cover is opportunistic | AI design, not AI plumbing. (Its sibling, melee having one move, was ruled deliberate) |
 
 ### Needs assets or credentials (5)
 
@@ -38,28 +39,21 @@ blocked by code.
 | 8 | Android export preset and `.apk` | needs the SDK and a release keystore that must never be lost |
 | 9 | Write the front-page README | needs the name, a screenshot and a pitch, so it waits on #1 |
 
-### Deliberate trade-offs awaiting a ruling (5)
-
-These are under "Observations from testing", which is explicitly *not* a defect
-queue. Each works as coded; what is open is whether it should.
+### Waiting on a level that does not exist yet (1)
 
 | # | Task |
 |---|---|
-| 10 | Created blocks can seal your own exit |
-| 11 | The player and enemies do not collide |
-| 12 | A block landed in your own cell shoves you sideways out of it |
-| 13 | Every room is passive until you walk into it — *cannons answer this where they are placed; only the sandbox has them* |
-| 14 | Level placement for health potions — *the pickup works and the sandbox has two; the five tutorial levels have no potion in them, because nothing in them can hurt you. Where one belongs waits on the first level with a hazard* |
+| 14 | Level placement for health potions — *the pickup works and the sandbox has two. Level 5 now has a cannon, but it is the last level and nothing after the cannon can hurt you, so a potion there heals you just before the victory screen. Where one belongs waits on the first level that is followed by another* |
 
 ### Where to start
 
-The groundwork is finished, so the next move is **content, not plumbing**. The
-five levels are a puzzle tutorial as of 2026-10-20 — walk, build, unmake, unmake
-downward, then all three — so the game now opens by teaching its own verbs, and
-the next question is what comes *after* the tutorial. The sandbox is where to
-answer it: build one of the no-new-code puzzles from the brainstorm below and
-find out whether it is fun. If it is, the loose-crate decision under "The
-decision that blocks the others" is what unlocks the rest.
+The groundwork is finished and the loose crate exists, so the next move is
+**content, not plumbing**. The five levels are a puzzle tutorial - walk,
+build, unmake, unmake downward, then all three with a cannon guarding the way -
+and the next question is what comes *after* it. The sandbox is where to answer
+it: three crates sit left of the spawn, next to the loose blocks. Build a crate
+puzzle and one of the no-new-code puzzles from the brainstorm below, and find
+out which is fun.
 
 ## Phase 2 — mobile, and a physics puzzle game
 
@@ -118,6 +112,11 @@ The proposal is **both, as two readable object types**: the frozen block is
 that stacks, pushes and topples. Mechanically the crate is close to an export
 flag on the existing script, and the two read differently enough that the player
 learns which is which immediately.
+
+**Decided 2026-10-24: yes, as a level object.** Create still makes terrain;
+crates are placed by the level. Built as its own body rather than an export flag
+on `created_block.gd` in the end - see the crate entry under Phase 2 tasks.
+Whether the left hand should ever *make* one is a separate, open question.
 
 #### Lead candidate: blocks have a size
 
@@ -633,6 +632,8 @@ to retry an experiment there.
       than at the spawn. **The guard is not taught**, because nothing in these
       five rooms attacks — it has to wait for the first level that does, and
       that is a real hole in the tutorial rather than an oversight.
+      *(Closed 2026-10-24: level 5 has a cannon behind its plug, and a hint
+      by the plug teaches the guard.)*
 
       **Tiles are authored in the scene now.** `level.gd` used to paint every
       level from `solid_rects` at `_ready()`, which meant opening a level in the
@@ -921,7 +922,37 @@ to retry an experiment there.
       stopped one tile short of the level wall and the whole thing could be
       dropped into from the shaft above instead of opened.
 
-- [ ] **Name the game.** `project.godot` still carries
+- [x] **Loose crates** (2026-10-24). `scenes/crate.tscn`, the object half of
+      the "terrain or object" decision in the brainstorm above: a block that
+      never freezes. It falls, stacks, is pushed, is eaten by the beam, and a
+      balance weighs it like a block in its pan - the scale already counted any
+      unfrozen destructible body in its load column, so it needed no change.
+      Three sit in the sandbox, left of the spawn: a stack of two and one
+      beside it.
+
+      - **Pushing is the player's job, not the physics server's.** To the
+        server a `CharacterBody2D` is kinematic, so walking into a crate just
+        stops. `Player._push_crates()` sets a side-contacted crate's speed to
+        `push_speed_mult` (0.6) of walking pace - a speed rather than an impulse
+        per frame, so a long push does not wind up into a launch, and standing
+        on a crate never drives it. Measured: 56px/s along the floor.
+      - **Rotation is locked.** A freely rotating 16px sprite resamples into
+        mush, the reason the cannon snaps to right angles and the balance arm
+        is a line. A crate slides and falls but does not tip over a corner; a
+        stack still topples in the sense that matters - beam the bottom one
+        and the rest come down, which the test checks.
+      - **`can_sleep` is off.** A sleeping crate on top of a stack is not woken
+        when the one under it is unmade, and would hang in the air.
+      - **Wood, not stone** (`crate()` in `pixelforge.py`), so it reads as an
+        object beside terrain and created blocks at a glance.
+
+      Not decided, and not guessed at: whether Create should ever make one, and
+      whether a created block that lands on a crate should stay loose the way
+      one in a pan does. Today it freezes, so pushing the crate out from under
+      it leaves it hanging - the same rule as every other frozen block.
+
+- [ ] **Name the game.** *Deferred 2026-10-24: "project alpha" stays until
+      something ships to a store.* `project.godot` still carries
       `config/name = "project alpha"`, and it is not confined to that one line:
       `export_presets.cfg` repeats it as `application/product_name`, so the
       Windows exe's properties panel says "project alpha" too, and the repo
@@ -1488,17 +1519,35 @@ evidence until you have seen it fail for the right reason.
 
 Not defects — behaviour that works as coded and wants a decision.
 
-- [ ] **Created blocks can seal your own exit.** With the door open, two blocks
+- [x] **Created blocks can seal your own exit.** With the door open, two blocks
       dropped into the doorway stop the player 13px short of it. Not a soft-lock
       — Disintegrate costs no energy, so the player can always beam their own
       wall back down — but a player who does not realise what they have done is
       looking at an open exit they cannot walk into.
-- [ ] **The player and enemies do not collide.** The player's mask is 9 (terrain
+
+      **Ruled 2026-10-24: kept, and the door says so.** Sealing yourself in and
+      cutting your way out is a puzzle in the brainstorm, so the rule stays.
+      What changed is that it reads: a player standing within four tiles of an
+      open door, on its floor, with one of *their own* blocks on the line to
+      it for 0.6s, sees "your block is in the way" over the door
+      (`Door._own_block_in_the_way()`). Someone else's block - a level's loose
+      plug - does not trigger it, and it clears the moment the line is open.
+      The hint label grew to 80x22 to fit two lines, bottom-aligned so the
+      one-line "sealed" did not move.
+- [x] **The player and enemies do not collide.** The player's mask is 9 (terrain
       and landed blocks); enemies are layer 4. They walk through each other.
       This is what made the beam's contact dead zone reachable, and it is also
       why a melee enemy can end up standing inside you. Worth deciding whether
       that is intended — it currently reads as a bug in motion even though
       nothing is broken.
+
+      **Ruled 2026-10-24: they collide.** Player mask 13, enemy mask 11, which
+      is what Phase 2's "enemies as moving hazards" wants - a patrol is
+      something to get past now. Melee still lands from contact (`attack_range`
+      22px against 10px between two touching bodies), and the beam still hits
+      an enemy in contact, which is the case `CONTACT_REACH` exists for and
+      which no probe covered until this one. One side effect worth knowing: the
+      player can now stand on an enemy's head.
 - [x] **Enemies keep attacking a corpse** (2026-10-12, fixed).
       `enemy.gd` now drops the player reference when
       `player.is_dead()`, so the room stops lunging at a body for the frame or
@@ -1510,7 +1559,7 @@ Not defects — behaviour that works as coded and wants a decision.
       dead; `take_damage()` guards the damage, so this is cosmetic only, and it
       lasts the frame or two before the death screen swaps in.
 
-- [ ] **A block landed in your own cell shoves you sideways out of it.** Throwing
+- [x] **A block landed in your own cell shoves you sideways out of it.** Throwing
       a block straight down at your feet snaps it onto the cell you occupy, and
       physics ejects you about 17px clear the moment it freezes. You keep full
       control — you are displaced, not held — and Disintegrate costs no energy
@@ -1518,10 +1567,31 @@ Not defects — behaviour that works as coded and wants a decision.
       too. Recorded because the shove is a visible teleport rather than a push,
       which is a polish question for a playtest, not a correctness one.
 
-- [ ] **Every room is completely passive until you walk into it.** Partly
+      **Ruled 2026-10-24: the block is caught on top of you.** A block thrown
+      up still falls back through the player, since blocks in flight do not
+      collide with characters. `CreatedBlock._clear_of_player()` moves a
+      landing that would overlap the player to the first clear cell above them
+      (up to three, as the player is 20px tall). With a low ceiling and no
+      clear cell, it lands where it is and the shove is the fallback. Measured
+      before: a 13px shove, the block in the player's cell. After: no movement,
+      the block above their head. (Creating straight down at your feet should
+      now be refused outright by the Create-through-walls fix - untested.)
+
+- [x] **Every room is completely passive until you walk into it.** Partly
       answered by cannons (Phase 2 above), which fire on a clock whether or not
       anyone is watching — but they exist only in the sandbox so far, so every
-      shipped level still reads as described. Standing at the
+      shipped level still reads as described.
+
+      **Ruled 2026-10-24: level 5 gets a cannon; levels 1-4 stay peaceful.**
+      The first four teach verbs and should be safe to fail in. Level 5's
+      cannon sits on the corridor floor at tile 34, just past the plug, firing
+      west on a 2.2s clock. While the plug stands it shoots into its back -
+      enemy fire does not break walls - so breaking the plug opens a firing
+      line onto the player at body height. Two answers: guard it (the hint by
+      the plug says how, which closes "the guard is not taught"), or unmake the
+      cannon, which is inside beam range from the hole. 10 damage a hit
+      against 100 HP, so it is a lesson rather than a wall. The original
+      observation follows. Standing at the
       entrance of all five levels: 90 seconds, zero damage, full health. Enemies
       never advance beyond their patrol, so there is no time pressure anywhere and
       a fight can always be disengaged and reset by backing out of `detect_range`.
@@ -1584,7 +1654,10 @@ restored, and decline to be consumed by a full-health player.
 
 ## Design decisions still open (from `game_design_doc.md`)
 
-- [ ] **No unlockable ability beyond the base two hands.** The doc asks the POC to
+- [ ] **No unlockable ability beyond the base two hands.** *Still undecided as of
+      2026-10-24 - candidates on the table were block sizes (the brainstorm's
+      lead idea), letting Create make crates, or dropping the requirement as a
+      combat-POC hook.* The doc asks the POC to
       prove "at least one unlockable ability" to validate the progression hook.
       Create and Disintegrate are both there from the first frame; there is no
       levelling, no unlock, and nothing for `GameFlow` to persist beyond which
@@ -1594,9 +1667,10 @@ restored, and decline to be consumed by a full-health player.
       does not path to a chosen piece of cover, and it will happily back into a
       dead end. Real cover selection needs the enemy to reason about geometry,
       which is a bigger job than the POC needed.
-- [ ] Melee enemies still have exactly one move: walk into contact range and deal
+- [x] Melee enemies still have exactly one move: walk into contact range and deal
       damage on a cooldown. The ranged side of the cast got patterns; the melee
-      side did not.
+      side did not. **Ruled 2026-10-24: deliberate.** Melee is designed to have
+      one move; more can be added if a level ever needs them.
 - [ ] No audio at all.
 
 ## Done

@@ -117,7 +117,10 @@ Recovery between fights is a pickup rather than a free reset at the door:
 `scenes/potion.tscn`. It declines to be consumed at full health — `Player.heal()`
 reports what it actually restored, and a potion that restored nothing stays
 standing — so walking over one you cannot use does not waste it. They are
-placed in the sandbox only so far; level placement is still open in `TODO.md`.
+placed in the sandbox only so far. Level 5 now has a cannon, but it is the last
+level and nothing after the cannon can hurt you, so a potion there would heal
+you just before the victory screen; placement waits on the first level that is
+followed by another.
 
 ## Create's limiter: transmute energy
 
@@ -221,11 +224,19 @@ the number it was designed from.
 | 2 | The Ditch | a thrown block sets where it lands | an eight-tile ditch, twice what a running jump clears |
 | 3 | Unmake | the right hand clears a path | two sealed corridors: one plugged with loose blocks, one with breakable wall — and a third wall, past the exit, that seals a room nobody has to find |
 | 4 | Down | the floor is a wall you can go through | the only way into the exit chamber is two breakable tiles in its ceiling |
-| 5 | The Long Way | all of it, plus weight | ditch, then a plug, then a balance that only lifts you if you load the other tray |
+| 5 | The Long Way | all of it, plus weight and the guard | ditch, then a plug with a cannon behind it, then a balance that only lifts you if you load the other tray |
 
 A hint or two is written into each level as a `Label` in world space, placed where
-it is needed rather than at the start. There is no tutorial for the guard, because
-nothing in these five rooms attacks — it waits for the first level that does.
+it is needed rather than at the start. Levels 1–4 have nothing in them that
+attacks. Level 5 has one cannon, on the corridor floor just past its plug, firing
+back along the way you came: while the plug stands it shoots into the plug's
+back, and breaking the plug opens its firing line. A hint by the plug teaches
+the guard, and the cannon is also inside beam range from the hole — two answers.
+
+**A door you have walled off yourself says so.** Your own blocks can seal an open
+exit, and that is allowed — walling yourself in and cutting out is a puzzle, and
+the beam is free. But a player standing near an open door with one of their own
+blocks on the line to it sees "your block is in the way" over the door.
 
 **The hidden room** (`scenes/hidden_room.tscn`, `scripts/hidden_room.gd`) is in
 level 3, two tiles past the exit: a dead end in the rock with two cracked tiles
@@ -321,11 +332,13 @@ so an enemy hit you through the block you were standing on. Both have live
 reproductions in `devtools/qa_probes.tscn`, which report CLEAR.
 
 **The beam reaches bodies in contact with you.** Its cast starts `CONTACT_REACH`
-(16px) *behind* the hand rather than at it. Nothing stops an enemy standing
-inside the player — the player's collision mask excludes the enemy layer, so the
-two walk through each other — and a cast that began 10px in front swept straight
-past a body in the player's own cell. An enemy that closed to contact was
-unhittable at exactly the moment it was most dangerous. The cast is lengthened to
+(16px) *behind* the hand rather than at it. A body in contact with the player —
+an enemy pressed against them, a block they have been shoved into — sits level
+with or behind a cast that begins 10px in front, and such a cast swept straight
+past it. An enemy that closed to contact was unhittable at exactly the moment it
+was most dangerous. (The player and enemies collide as of 2026-10-24; they used
+to walk through each other, which made this worse, but contact still puts an
+enemy inside the first 10px.) The cast is lengthened to
 match, so forward reach is unchanged, and anything found behind the hand that
 cannot be disintegrated (a wall at your back) is skipped rather than becoming the
 target.
