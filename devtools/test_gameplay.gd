@@ -36,6 +36,11 @@ func _ready() -> void:
 	await _test_tutorial_is_solvable()
 	await _test_energy_limiter()
 	await _test_create_does_not_pass_walls()
+	await _test_block_falling_on_the_player()
+	await _test_player_and_enemies_collide()
+	await _test_door_blocked_hint()
+	await _test_crates()
+	await _test_level5_cannon()
 	await _test_line_of_fire()
 	await _test_tutorial_gap()
 	await _test_every_enemy_is_reachable()
@@ -109,7 +114,7 @@ func _test_door_gate() -> void:
 	# room with nothing to clear must not hold its exit shut waiting for a fight
 	# that is never coming.
 	print("a level with nothing to fight opens straight away")
-	var tutorial := await _open(GameFlow.LEVELS[0])
+	var tutorial := await _open(GameFlow.LEGACY_LEVELS[0])
 	var exit: Door = tutorial.get_node("Door")
 	_ok(not exit.locked, "level 1's exit is open from the first frame")
 	await _close(tutorial)
@@ -139,7 +144,7 @@ func _test_block_kill_plane() -> void:
 
 func _test_camera_and_fence() -> void:
 	print("the playfield is fenced and the camera is bounded")
-	var level := await _open(GameFlow.LEVELS[0])
+	var level := await _open(GameFlow.LEGACY_LEVELS[0])
 	var cam: Camera2D = level.get_node("Player/Camera2D")
 	_ok(cam.limit_left == int(level.bounds.position.x), "camera left limit set")
 	_ok(cam.limit_right >= int(level.bounds.end.x), "camera right limit set")
@@ -170,7 +175,7 @@ func _test_boss_bar() -> void:
 	# them to fight - but the boss bar is still a working mechanism and is worth
 	# keeping covered. So the test makes its own boss rather than borrowing one,
 	# and hosts it in a quiet room where nothing else can touch the HUD.
-	var level := await _open(GameFlow.LEVELS[0], 8)
+	var level := await _open(GameFlow.LEGACY_LEVELS[0], 8)
 	var boss: Enemy = load("res://scenes/enemy.tscn").instantiate()
 	boss.is_boss = true
 	boss.display_name = "TEST BOSS"
@@ -204,8 +209,8 @@ func _test_boss_bar() -> void:
 ## levels, not an implementation detail.
 func _test_tutorial_is_peaceful() -> void:
 	print("the five tutorial levels have nothing to fight, and carry their own tiles")
-	for i in GameFlow.LEVELS.size():
-		var level := await _open(GameFlow.LEVELS[i], 6)
+	for i in GameFlow.LEGACY_LEVELS.size():
+		var level := await _open(GameFlow.LEGACY_LEVELS[i], 6)
 		var enemies := get_tree().get_nodes_in_group("enemy")
 		_ok(enemies.is_empty(), "%s: no enemies (%d)" % [level.name, enemies.size()])
 		_ok(not level.door_needs_clear,
@@ -235,7 +240,7 @@ func _test_tutorial_barriers() -> void:
 	# Level 1 and level 5 end on a shelf out of jump range. How far out, and
 	# that stacking fixes it, is _test_tutorial_gap.
 	for i in [0, 4]:
-		var lv := await _open(GameFlow.LEVELS[i])
+		var lv := await _open(GameFlow.LEGACY_LEVELS[i])
 		var p: CharacterBody2D = lv.get_node("Player")
 		var rise := _rise_to_exit(lv)
 		_ok(rise > _jump_height(p),
@@ -245,7 +250,7 @@ func _test_tutorial_barriers() -> void:
 
 	# Levels 2 and 5 are split by a ditch wider than a running jump.
 	for i in [1, 4]:
-		var lv := await _open(GameFlow.LEVELS[i])
+		var lv := await _open(GameFlow.LEGACY_LEVELS[i])
 		var p: CharacterBody2D = lv.get_node("Player")
 		var gap := _widest_gap(lv)
 		_ok(float(gap) * 16.0 > _jump_reach(p),
@@ -260,7 +265,7 @@ func _test_tutorial_barriers() -> void:
 	# way around: a gap anywhere else in the wall would show up as the exit being
 	# reachable with the plugs still standing.
 	for i in [2, 3, 4]:
-		var lv := await _open(GameFlow.LEVELS[i])
+		var lv := await _open(GameFlow.LEGACY_LEVELS[i])
 		var spawn := _standing_cell(lv.get_node("Player"))
 		var exit := _standing_cell(lv.get_node("Door"))
 		_ok(not _air_from(lv, spawn, true).has(exit),
@@ -279,8 +284,8 @@ func _test_tutorial_barriers() -> void:
 ## three still agree - three descriptions of one boundary is two too many.
 func _test_out_of_bounds_shade() -> void:
 	print("everything outside the playfield is greyed out")
-	for i in GameFlow.LEVELS.size():
-		var level := await _open(GameFlow.LEVELS[i], 4)
+	for i in GameFlow.LEGACY_LEVELS.size():
+		var level := await _open(GameFlow.LEGACY_LEVELS[i], 4)
 		var shade: OutOfBounds = level.get_node_or_null("Outside")
 		_ok(shade != null, "%s: has an out-of-bounds shade" % level.name)
 		if shade != null:
@@ -303,7 +308,7 @@ func _test_out_of_bounds_shade() -> void:
 ## room nobody will ever see.
 func _test_hidden_room() -> void:
 	print("the hidden room stays hidden until its wall comes down")
-	var level := await _open(GameFlow.LEVELS[2], 6)
+	var level := await _open(GameFlow.LEGACY_LEVELS[2], 6)
 	var room: HiddenRoom = level.get_node("HiddenRoom")
 	_ok(room.cover() > 0.9, "it starts greyed out (cover %.2f)" % room.cover())
 	_ok(not room.is_revealed(), "and counts itself unrevealed")
@@ -452,7 +457,7 @@ func _test_tutorial_is_solvable() -> void:
 	print("the solution each level asks for actually works")
 
 	# --- level 2: the ditch takes blocks, and one block climbs back out -----
-	var l2 := await _open(GameFlow.LEVELS[1])
+	var l2 := await _open(GameFlow.LEGACY_LEVELS[1])
 	var p2: CharacterBody2D = l2.get_node("Player")
 	p2.global_position = Vector2(18 * 16, 13 * 16)
 	await get_tree().physics_frame
@@ -487,7 +492,7 @@ func _test_tutorial_is_solvable() -> void:
 	await _close(l2)
 
 	# --- level 4: beam out the floor you are standing on --------------------
-	var l4 := await _open(GameFlow.LEVELS[3])
+	var l4 := await _open(GameFlow.LEGACY_LEVELS[3])
 	var p4: CharacterBody2D = l4.get_node("Player")
 	var patch: BreakableWall = null
 	for w: BreakableWall in l4.breakable_walls():
@@ -534,7 +539,7 @@ func _test_tutorial_is_solvable() -> void:
 	await _close(l4)
 
 	# --- level 5: load the tray, ride the other pan up ----------------------
-	var l5 := await _open(GameFlow.LEVELS[4])
+	var l5 := await _open(GameFlow.LEGACY_LEVELS[4])
 	var p5: CharacterBody2D = l5.get_node("Player")
 	var scale: BalanceScale = l5.get_node("Scale")
 	var tray: Node2D = scale.get_node("PanLeft")
@@ -614,7 +619,7 @@ func _place_block(level: Node, cell: Vector2i) -> RigidBody2D:
 
 func _test_energy_limiter() -> void:
 	print("transmute energy gates Create")
-	var level := await _open(GameFlow.LEVELS[0])
+	var level := await _open(GameFlow.LEGACY_LEVELS[0])
 	var player: Node = level.get_node("Player")
 	var start: int = get_tree().get_nodes_in_group("destructible").size()
 
@@ -643,7 +648,7 @@ func _test_energy_limiter() -> void:
 ## has to end with the block on the player's side of it, or not made at all.
 func _test_create_does_not_pass_walls() -> void:
 	print("Create does not put a block on the far side of a wall")
-	var level := await _open(GameFlow.LEVELS[0])
+	var level := await _open(GameFlow.LEGACY_LEVELS[0])
 	var player: Node = level.get_node("Player")
 	const WALL := 7
 	var wall: Array[RigidBody2D] = []
@@ -726,6 +731,234 @@ func _test_create_does_not_pass_walls() -> void:
 	await _close(level)
 
 
+## A block in flight passes through characters, so one thrown up comes back down
+## through the player and lands in their cell. It used to freeze there and the
+## player was ejected ~17px sideways; now it is caught, in the cell above them.
+func _test_block_falling_on_the_player() -> void:
+	print("a block that comes down on the player lands on top of them")
+	var level := await _open(GameFlow.LEGACY_LEVELS[0])
+	var player: Node = level.get_node("Player")
+	player.global_position = Vector2(5 * 16 + 8, 11 * 16)
+	player.velocity = Vector2.ZERO
+	for i in 10:
+		await get_tree().physics_frame
+	var x_before: float = player.global_position.x
+	var b: RigidBody2D = load("res://scenes/created_block.tscn").instantiate()
+	b.thrower = player
+	level.add_child(b)
+	b.global_position = Vector2(5 * 16 + 8, 4 * 16 + 8)
+	b.linear_velocity = Vector2(0, 200)
+	for i in 60:
+		await get_tree().physics_frame
+	_ok(b.landed, "the block landed")
+	_ok(absf(player.global_position.x - x_before) < 1.0,
+		"the player is not shoved sideways (moved %.1fpx)"
+			% (player.global_position.x - x_before))
+	var player_top: float = player.global_position.y - 20.0
+	_ok(b.global_position.y + 8.0 <= player_top + 0.5,
+		"the block is above the player's head (block bottom %.0f, head %.0f)"
+			% [b.global_position.y + 8.0, player_top])
+	_ok(is_equal_approx(fmod(b.global_position.y - 8.0, 16.0), 0.0),
+		"and it is on the grid (y %.1f)" % b.global_position.y)
+	await _close(level)
+
+
+## The player and enemies are solid to each other. They used to walk through
+## one another, which is how a melee enemy ended up standing inside the player.
+## Contact must still be close enough for melee to land: `attack_range` is 22px
+## and two touching 10px bodies are 10px apart.
+func _test_player_and_enemies_collide() -> void:
+	print("the player and enemies do not pass through each other")
+	var level := await _open(COMBAT)
+	var player: Node = level.get_node("Player")
+	var melee: Enemy = await _solo("MeleeFront")
+	var hp_before: float = player.health
+	var closest := INF
+	var passed := false
+	var start_side := signf(melee.global_position.x - player.global_position.x)
+	Input.action_press("move_right")
+	for i in 180:
+		await get_tree().physics_frame
+		closest = minf(closest, absf(melee.global_position.x - player.global_position.x))
+		if signf(melee.global_position.x - player.global_position.x) != start_side:
+			passed = true
+	Input.action_release("move_right")
+	_ok(closest >= 9.5,
+		"walking into a melee enemy stops at contact (closest %.1fpx)" % closest)
+	_ok(not passed, "and the player does not end up on its far side")
+	_ok(player.health < hp_before,
+		"melee still lands from contact (health %.0f -> %.0f)" % [hp_before, player.health])
+
+	# Contact is now the normal case, and it is the one CONTACT_REACH exists
+	# for: the enemy's body starts inside the first 10px of the beam.
+	var enemy_hp: float = melee._health
+	var gap: float = absf(melee.global_position.x - player.global_position.x)
+	player.set_physics_process(false)
+	for i in 20:
+		player.aim_dir = Vector2.RIGHT
+		player._do_disintegrate(1.0 / 60.0)
+		await get_tree().physics_frame
+	player.set_physics_process(true)
+	_ok(not is_instance_valid(melee) or melee._health < enemy_hp,
+		"and the beam hits an enemy in contact (%.1fpx apart)" % gap)
+	await _close(level)
+
+
+## Sealing your own exit is allowed - it is a puzzle, and the beam is free - but
+## an open door you cannot walk into has to say why.
+func _test_door_blocked_hint() -> void:
+	print("an open door walled off by your own block says so")
+	var level := await _open(GameFlow.LEGACY_LEVELS[0])
+	var player: Node = level.get_node("Player")
+	var door: Door = level.find_child("Door", true, false)
+	var door_cell := Level.cell_of(door.global_position - Vector2(0, 8))
+	var wall: Array[RigidBody2D] = []
+	for dy in [0, 1]:
+		var b := _place_block(level, door_cell + Vector2i(-2, -dy))
+		b.thrower = player
+		wall.append(b)
+	player.global_position = Vector2((door_cell.x - 4) * 16 + 8, door.global_position.y)
+	player.velocity = Vector2.ZERO
+	await _hold(60, ["move_right"])
+	_ok(not door.locked, "the door is open")
+	_ok(door.label.visible and door.label.text.contains("in the way"),
+		"walled off from it by your own block, the hint shows (\"%s\")"
+			% door.label.text.replace("\n", " "))
+	for b in wall:
+		b.thrower = null
+	for i in 5:
+		await get_tree().physics_frame
+	_ok(not door.label.visible, "a block that is not yours does not trigger it")
+	for b in wall:
+		b.thrower = player
+	for i in 50:
+		await get_tree().physics_frame
+	for b in wall:
+		b.free()
+	for i in 5:
+		await get_tree().physics_frame
+	_ok(not door.label.visible, "and it clears once the way is open")
+	await _close(level)
+
+
+## The loose crate is the object half of "terrain or object": it never freezes.
+## Every claim here is about a physical consequence - where it ended up - since
+## "a crate exists" says nothing about whether it behaves like one.
+func _test_crates() -> void:
+	print("loose crates fall, stack, get pushed, and weigh")
+	var level := await _open(GameFlow.LEGACY_LEVELS[0])
+	var player: CharacterBody2D = level.get_node("Player")
+	var CrateScene := load("res://scenes/crate.tscn")
+
+	# Dropped from height, it falls to the floor and stays loose.
+	var a: Crate = CrateScene.instantiate()
+	level.add_child(a)
+	a.global_position = Vector2(8 * 16 + 8, 4 * 16 + 8)
+	var b: Crate = CrateScene.instantiate()
+	level.add_child(b)
+	b.global_position = Vector2(8 * 16 + 8, 1 * 16 + 8)
+	for i in 90:
+		await get_tree().physics_frame
+	_ok(absf(a.global_position.y - (10 * 16 + 8)) < 1.0,
+		"a dropped crate comes to rest on the floor (y %.1f)" % a.global_position.y)
+	_ok(absf(b.global_position.y - (9 * 16 + 8)) < 1.0
+		and absf(b.global_position.x - a.global_position.x) < 2.0,
+		"a second one stacks on the first (y %.1f)" % b.global_position.y)
+	_ok(not a.freeze and not b.freeze, "and neither has frozen into terrain")
+
+	# Stood on, it holds the player up and does not drift.
+	player.global_position = Vector2(b.global_position.x, b.global_position.y - 8)
+	player.velocity = Vector2.ZERO
+	var under := a.global_position
+	for i in 40:
+		await get_tree().physics_frame
+	_ok(player.is_on_floor() and player.global_position.y <= b.global_position.y - 7.0,
+		"the player can stand on a crate stack")
+	_ok(a.global_position.distance_to(under) < 1.0,
+		"and standing on it does not move it")
+
+	# Unmade from below, the one above falls - a stack is not terrain.
+	player.global_position = Vector2(4 * 16 + 8, 11 * 16)
+	player.velocity = Vector2.ZERO
+	await get_tree().physics_frame
+	a.disintegrate(9999.0)
+	for i in 60:
+		await get_tree().physics_frame
+	_ok(absf(b.global_position.y - (10 * 16 + 8)) < 1.0,
+		"beam the bottom crate and the top one drops (y %.1f)" % b.global_position.y)
+
+	# Walked into from the side, it is pushed - and the player stays behind it.
+	var start_x := b.global_position.x
+	# The step at tile 11 stops it at 168, which is the far end of this push.
+	await _hold(90, ["move_right"])
+	for i in 30:
+		await get_tree().physics_frame
+	_ok(b.global_position.x > start_x + 24.0,
+		"walking into a crate pushes it (%.0f -> %.0f)" % [start_x, b.global_position.x])
+	_ok(player.global_position.x < b.global_position.x - 12.0,
+		"and the player does not pass into it")
+	_ok(absf(b.global_position.y - (10 * 16 + 8)) < 1.0,
+		"and it slides along the floor rather than climbing or sinking")
+
+	await _close(level)
+
+	# A balance weighs a crate in its pan, the way it weighs a loose block.
+	var l5 := await _open(GameFlow.LEGACY_LEVELS[4])
+	var scale: BalanceScale = l5.get_node("Scale")
+	var tray: Node2D = scale.get_node("PanLeft")
+	var c: Crate = CrateScene.instantiate()
+	l5.add_child(c)
+	c.global_position = tray.global_position + Vector2(0, -40)
+	for i in 60:
+		await get_tree().physics_frame
+	_ok(is_equal_approx(scale.load_on(tray), scale.block_weight),
+		"a crate in a balance pan is weighed (%.0f)" % scale.load_on(tray))
+	await _close(l5)
+
+
+## Level 5's cannon waits behind the plug: it is what the guard is taught
+## against. While the plug stands it shoots into the plug's back; once the plug
+## is broken it has to reach the player on the near side, or the lesson is a
+## cannon firing at a wall. Asserted by where the shots get to, not that they
+## exist - a cannon whose shots travelled 0px passed "a projectile appeared".
+func _test_level5_cannon() -> void:
+	print("level 5's cannon covers the way through the plug")
+	var level := await _open(GameFlow.LEGACY_LEVELS[4])
+	var player: Node = level.get_node("Player")
+	var cannon: Cannon = level.get_node_or_null("Cannon")
+	_ok(cannon != null, "level 5 has a cannon")
+	if cannon == null:
+		await _close(level)
+		return
+	_ok(get_tree().get_nodes_in_group("enemy").is_empty(),
+		"and it is not an enemy, so the level is still clear from the start")
+	var plug: Array = level.breakable_walls()
+	var plug_x: float = plug[0].global_position.x
+	var furthest := INF
+	var plug_hp: float = plug[0].health_ratio()
+	for i in 300:
+		await get_tree().physics_frame
+		for shot in get_tree().get_nodes_in_group("projectile"):
+			furthest = minf(furthest, shot.global_position.x)
+	_ok(furthest > plug_x and furthest < cannon.global_position.x - 32.0,
+		"with the plug standing, shots fly and stop at it (furthest x %.0f, plug %.0f)"
+			% [furthest, plug_x])
+	_ok(is_equal_approx(plug[0].health_ratio(), plug_hp),
+		"and enemy fire does not break the plug for you")
+
+	for w: BreakableWall in plug:
+		w.disintegrate(9999.0)
+	player.global_position = Vector2(plug_x - 48.0, 13 * 16)
+	var hp: float = player.health
+	for i in 300:
+		await get_tree().physics_frame
+	_ok(player.health < hp,
+		"with it broken, a shot reaches the player beside the hole (%.0f -> %.0f)"
+			% [hp, player.health])
+	_ok(not player.is_dead(), "and one volley is a lesson, not a death")
+	await _close(level)
+
+
 func _test_line_of_fire() -> void:
 	print("ranged enemies need an actual line, not just range")
 	var level := await _open(COMBAT)
@@ -756,7 +989,7 @@ func _test_line_of_fire() -> void:
 ## the arithmetic.
 func _test_tutorial_gap() -> void:
 	print("level 1's exit shelf needs Create, and only two blocks of it")
-	var level := await _open(GameFlow.LEVELS[0])
+	var level := await _open(GameFlow.LEGACY_LEVELS[0])
 	var player: CharacterBody2D = level.get_node("Player")
 	var shelf_top := 7.0 * 16.0
 	var floor_top := 11.0 * 16.0
@@ -810,7 +1043,7 @@ func _jump_apex(player: CharacterBody2D, from: Vector2) -> float:
 func _test_every_enemy_is_reachable() -> void:
 	print("every enemy can be beamed from somewhere the player can stand")
 	var rooms: Array[String] = [COMBAT]
-	rooms.append_array(GameFlow.LEVELS)
+	rooms.append_array(GameFlow.LEGACY_LEVELS)
 	var checked := 0
 	for path in rooms:
 		var level := await _open(path)
@@ -856,8 +1089,8 @@ func _standing_spots(level: Node) -> Array[Vector2]:
 ## expensive bug a gated game can ship, so it is walked rather than reasoned about.
 func _test_levels_are_traversable() -> void:
 	print("every level can be entered and crossed")
-	for i in GameFlow.LEVELS.size():
-		var level := await _open(GameFlow.LEVELS[i], 20)
+	for i in GameFlow.LEGACY_LEVELS.size():
+		var level := await _open(GameFlow.LEGACY_LEVELS[i], 20)
 		var player: CharacterBody2D = level.get_node("Player")
 		var door: Node2D = level.get_node("Door")
 		_ok(player.is_on_floor(), "%s: spawn is on solid ground" % level.name)
@@ -871,7 +1104,7 @@ func _test_levels_are_traversable() -> void:
 	# spawn to the foot of the exit shelf has to be passable, or the lesson the
 	# level is built around is never reached. Jumping as it goes, because the
 	# ledge on the way is meant to be jumped - it is the level's first lesson.
-	var l1 := await _open(GameFlow.LEVELS[0])
+	var l1 := await _open(GameFlow.LEGACY_LEVELS[0])
 	var p1: CharacterBody2D = l1.get_node("Player")
 	Input.action_press("move_right")
 	for i in 300:
@@ -892,7 +1125,7 @@ func _test_levels_are_traversable() -> void:
 	# ditch is eight, but arithmetic is what every one of this project's wrong
 	# assertions had on its side - so run at it from every run-up length and
 	# check nobody lands on the far side.
-	var l2 := await _open(GameFlow.LEVELS[1])
+	var l2 := await _open(GameFlow.LEGACY_LEVELS[1])
 	var p2: CharacterBody2D = l2.get_node("Player")
 	var crossed := false
 	for run_up in 26:
@@ -947,7 +1180,7 @@ func _release(action: String) -> void:
 
 func _test_guard_and_parry() -> void:
 	print("the guard blocks, and a well-timed guard parries")
-	var level := await _open(GameFlow.LEVELS[0])
+	var level := await _open(GameFlow.LEGACY_LEVELS[0])
 	var player: Node = get_tree().get_first_node_in_group("player")
 
 	# --- unguarded baseline -------------------------------------------------
@@ -1005,7 +1238,7 @@ func _test_guard_and_parry() -> void:
 ## calling _reflect() directly, so the Area2D handoff is what gets tested.
 func _test_parry_reflects() -> void:
 	print("a parried shot changes sides")
-	var level := await _open(GameFlow.LEVELS[0])
+	var level := await _open(GameFlow.LEGACY_LEVELS[0])
 	var player: Node = get_tree().get_first_node_in_group("player")
 	# aim_dir cannot be forced here: _update_aim() rewrites it from the mouse
 	# every physics frame, and headless has no cursor, so it points at wherever
@@ -1156,7 +1389,7 @@ func _test_breakable_walls() -> void:
 	# thing goes wrong if it is got wrong: a tile under a broken wall leaves
 	# invisible collision in the hole the player just made.
 	print("an authored level's walls are instances with no tile beneath them")
-	var l3 := await _open(GameFlow.LEVELS[2])
+	var l3 := await _open(GameFlow.LEGACY_LEVELS[2])
 	var authored: Array = l3.breakable_walls()
 	# Two seal the second tunnel, two seal the hidden room behind the exit.
 	_ok(authored.size() == 4,
@@ -1183,9 +1416,10 @@ func _test_sandbox_prototype() -> void:
 		"there is headroom to build towers in (%d tiles)" % level.ceiling_headroom)
 
 	# Every mechanic has somewhere to be tried.
-	var kinds := {"cannon": 0, "potion": 0, "wall": 0, "enemy": 0, "door": 0}
+	var kinds := {"cannon": 0, "potion": 0, "wall": 0, "enemy": 0, "door": 0, "crate": 0}
 	for n in level.get_children():
 		if n is Cannon: kinds["cannon"] += 1
+		elif n is Crate: kinds["crate"] += 1
 		elif n is Potion: kinds["potion"] += 1
 		elif n is BreakableWall: kinds["wall"] += 1
 		elif n is Door: kinds["door"] += 1

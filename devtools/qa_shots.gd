@@ -56,8 +56,8 @@ func _snap(name: String, frames := 30) -> void:
 # looked at after a level is edited: a map that is wrong is obvious in a picture
 # and invisible in an assertion.
 func _tutorial() -> void:
-	for i in GameFlow.LEVELS.size():
-		var lv := await _stage(GameFlow.LEVELS[i])
+	for i in GameFlow.LEGACY_LEVELS.size():
+		var lv := await _stage(GameFlow.LEGACY_LEVELS[i])
 		var player: CharacterBody2D = lv.get_node("Player")
 		player.set_physics_process(false)
 		await _snap("qa_level_%02d" % (i + 1), 12)
@@ -68,7 +68,7 @@ func _tutorial() -> void:
 # else - an assertion that the cover faded says nothing about whether the reveal
 # reads.
 func _secret() -> void:
-	var lv := await _stage(GameFlow.LEVELS[2])
+	var lv := await _stage(GameFlow.LEGACY_LEVELS[2])
 	var room: HiddenRoom = lv.get_node("HiddenRoom")
 	var player: CharacterBody2D = lv.get_node("Player")
 	# Clear of the exit, which is eight pixels to the left of here.
@@ -88,7 +88,7 @@ func _secret() -> void:
 # arm, the pans and the pile disagree about which way it is leaning, that shows
 # up here and nowhere else.
 func _balance() -> void:
-	var lv := await _stage(GameFlow.LEVELS[4])
+	var lv := await _stage(GameFlow.LEGACY_LEVELS[4])
 	var scale: BalanceScale = lv.get_node("Scale")
 	var tray: Node2D = scale.get_node("PanLeft")
 	var lift: Node2D = scale.get_node("PanRight")
@@ -130,7 +130,7 @@ func _combat() -> void:
 
 # A block tower against the ceiling: the QA-4 fix, seen rather than asserted.
 func _tower() -> void:
-	var lv := await _stage(GameFlow.LEVELS[0])
+	var lv := await _stage(GameFlow.LEGACY_LEVELS[0])
 	var player: CharacterBody2D = lv.get_node("Player")
 	player.global_position = Vector2(20 * 16 + 8, 11 * 16)
 	player.set_physics_process(false)
@@ -152,7 +152,7 @@ func _tower() -> void:
 # player carries z_index = 1, so they should read as standing *in front of* the
 # block even though the block is added to the level after them.
 func _block_on_player() -> void:
-	var lv := await _stage(GameFlow.LEVELS[0])
+	var lv := await _stage(GameFlow.LEGACY_LEVELS[0])
 	var player: CharacterBody2D = lv.get_node("Player")
 	player.global_position = Vector2(18 * 16 + 8, 11 * 16)
 	for i in 10:

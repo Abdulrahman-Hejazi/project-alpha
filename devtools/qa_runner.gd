@@ -72,12 +72,12 @@ func _navigation() -> void:
 	GameFlow.to_level_select()
 	await _settle()
 	_ok(_scene_name() == "LevelSelect", "level select loads (%s)" % _scene_name())
-	var list: VBoxContainer = get_tree().current_scene.get_node("Menu/Levels")
-	_ok(list.get_child_count() == GameFlow.LEVELS.size(),
-		"level select lists every level (%d)" % list.get_child_count())
+	var picker := get_tree().current_scene
+	_ok(picker.focused_level() == 0 and picker.action() == "play",
+		"level select opens on level 1, playable")
 	var locked := 0
-	for b in list.get_children():
-		if b.disabled:
+	for i in GameFlow.LEVELS.size():
+		if not GameFlow.is_unlocked(i):
 			locked += 1
 	_ok(locked == GameFlow.LEVELS.size() - 1,
 		"with fresh progress only level 1 is playable (%d locked)" % locked)
@@ -138,10 +138,9 @@ func _navigation() -> void:
 
 	GameFlow.to_level_select()
 	await _settle()
-	var list2: VBoxContainer = get_tree().current_scene.get_node("Menu/Levels")
 	var still_locked := 0
-	for b in list2.get_children():
-		if b.disabled:
+	for i in GameFlow.LEVELS.size():
+		if not GameFlow.is_unlocked(i):
 			still_locked += 1
 	_ok(still_locked == 0, "level select shows everything unlocked after a clear")
 

@@ -44,7 +44,7 @@ func _settle(frames := 6) -> void:
 func _time_to_die_idle() -> void:
 	print("\n== survival while standing still at the entrance")
 	var rooms: Array[String] = []
-	rooms.append_array(GameFlow.LEVELS)
+	rooms.append_array(GameFlow.LEGACY_LEVELS)
 	rooms.append(COMBAT)
 	for path in rooms:
 		var level: Node = load(path).instantiate()
@@ -92,7 +92,7 @@ func _time_to_kill() -> void:
 ## What the transmute pool actually affords, in blocks and in seconds.
 func _energy_curve() -> void:
 	print("\n== transmute energy")
-	var level: Node = load(GameFlow.LEVELS[0]).instantiate()
+	var level: Node = load(GameFlow.LEGACY_LEVELS[0]).instantiate()
 	add_child(level)
 	await _settle()
 	var player: CharacterBody2D = level.get_node("Player")

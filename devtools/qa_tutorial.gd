@@ -230,9 +230,14 @@ func _probe_level_one_climb() -> void:
 	player.global_position = Vector2(29 * 16 + 8, 11 * 16)
 	player.velocity = Vector2.ZERO
 	await _settle(6)
+	var door: Node2D = level.get_node("Door")
+	# Counted at the door itself: the level the exit loads is parented to /root
+	# and shares these coordinates, so a player still running after the exit can
+	# walk into *its* door too and move `current` on a second time.
+	var advanced := [false]
+	door.entered.connect(func(): advanced[0] = true)
 	await _run_jumping("move_right", 140, 20)
 	await _settle(20)
-	var door: Node2D = level.get_node("Door")
 	_info("after climbing: player at %s, door at %s"
 		% [player.global_position, door.global_position])
 	_ok(player.global_position.y <= 7.0 * 16.0 + 1.0,
@@ -243,7 +248,7 @@ func _probe_level_one_climb() -> void:
 	# Running along the shelf walks into the exit, so the level advances under
 	# us. Worth asserting rather than merely tolerating: it is the only probe
 	# here that finishes a level the way a player does.
-	_ok(GameFlow.current == 0,
+	_ok(advanced[0] and GameFlow.current >= 0,
 		"level 1: and walking into the exit advances the game (current=%d)"
 			% GameFlow.current)
 	await _close()
