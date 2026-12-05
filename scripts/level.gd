@@ -272,22 +272,36 @@ func _shade_outside() -> void:
 
 ## Keep the view inside the level. The camera used to be unbounded, so walking to
 ## an edge showed the void past the tiles.
+##
+## Android D3: the view is the real one, not the 480x270 base. With
+## `aspect="expand"` a 20:9 phone shows 600x270 and a 4:3 tablet 480x360, and
+## the limits are worked out again whenever the window changes shape.
 func _limit_camera() -> void:
+	limit_camera_for(get_viewport().get_visible_rect().size)
+	if not get_viewport().size_changed.is_connected(_on_view_resized):
+		get_viewport().size_changed.connect(_on_view_resized)
+
+
+func _on_view_resized() -> void:
+	limit_camera_for(get_viewport().get_visible_rect().size)
+
+
+func limit_camera_for(view: Vector2) -> void:
 	var cam := get_node_or_null("Player/Camera2D") as Camera2D
 	if cam == null:
 		return
-	var view := Vector2(
-		ProjectSettings.get_setting("display/window/size/viewport_width", 480),
-		ProjectSettings.get_setting("display/window/size/viewport_height", 270))
 	var top := play_area().position.y
-	# A level smaller than the viewport can't have its box satisfied, so the
-	# slack is pushed outward from the far edge rather than the near one: the
-	# ground stays at the bottom of the frame and the spare room becomes sky.
-	# Growing downward instead would float the level and show void under it.
+	# A level smaller than the viewport can't have its box satisfied. Upward,
+	# the slack goes above: the ground stays at the bottom of the frame and the
+	# spare room becomes sky. Growing downward instead would float the level
+	# and show void under it.
 	cam.limit_bottom = int(bounds.end.y)
 	cam.limit_top = int(minf(top, bounds.end.y - view.y))
-	cam.limit_right = int(maxf(bounds.end.x, bounds.position.x + view.x))
-	cam.limit_left = int(minf(bounds.position.x, cam.limit_right - view.x))
+	# Sideways, a room narrower than the screen sits in the middle of it, with
+	# the shaded outside split between the two edges.
+	var slack := maxf(0.0, view.x - bounds.size.x)
+	cam.limit_left = int(floorf(bounds.position.x - slack * 0.5))
+	cam.limit_right = int(ceilf(bounds.end.x + slack * 0.5))
 
 
 # ------------------------------------------------------------- encounter ---
