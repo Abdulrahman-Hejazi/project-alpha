@@ -1,0 +1,58 @@
+# Level 44 - a crate on a rope over the far pan, and a block of your own: two
+# against you lifts you to the shelf. Load it from the ground and the near pan
+# goes up without you.
+title = Special Delivery
+tier = 9
+idea = drop-a-roped-crate-in-the-far-pan-while-riding-the-near
+mechanics = R K S C B W
+budget = 2
+par = 2
+angles = 1
+twist = true
+
+[map]
+##############################
+#......................R..####
+#.........................####
+#.........................####
+#.........................####
+#.........................####
+#.........................####
+#...D.....................####
+#..#############.......K..####
+#............#............####
+#............#............####
+#............%............####
+#.@..........%............####
+#####.....######....S....#####
+#####.....######....#....#####
+#####.....######....#....#####
+#####.....######....#....#####
+#####.....######....#....#####
+#####.....######....#....#####
+#####.....######....#....#####
+
+[objects]
+S1 travel=48 full_tilt=1 span=48
+
+[hints]
+1,2 under the shelf, out\nof reach. for now
+
+[solution]
+walk_to 4
+throw 27
+walk_to 5
+hop_to 10
+walk_to 11
+beam_until 0 Wall_13_12
+beam_until 1 Wall_13_11
+walk_to 15
+hop_to 17
+wait 1.0
+beam 5 0.5
+wait 1.5
+throw 2
+wait 2.0
+hop_to 15
+walk_to 4
+expect_door

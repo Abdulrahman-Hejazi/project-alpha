@@ -27,6 +27,9 @@ const REFLECTED_MASK := 13
 @export var fall_accel := 0.0
 
 var direction := Vector2.RIGHT
+## False for a heavy shot (a cannon's `heavy=1`): a timed guard only blocks it,
+## so it cannot be sent back. Drawn darker and larger so the player can tell.
+var parryable := true
 ## A body this shot must not collide with - normally whatever fired it.
 ##
 ## Cannons are terrain (layer 1), and this projectile's mask includes terrain,
@@ -42,6 +45,15 @@ var _life := 0.0
 ## Set once a parry has turned this shot around. Guards against the same frame's
 ## remaining contacts, which would otherwise burst it immediately.
 var _reflected := false
+## Set for good once a parry has turned this shot around (unlike `_reflected`,
+## which only lasts the frame). A parried shot breaks what it hits - see
+## `_on_body_entered()`.
+var parried := false
+## Damage a parried shot deals to anything the beam could unmake (cracked
+## walls, cannons, crates, blocks): one cracked tile or one cannon per shot.
+## The puzzle tool for tier 7 (LEVEL_PLAN.md D2): a parry is how you reach what
+## the beam can't.
+const PARRIED_BREAK := 60.0
 
 @onready var sprite: Sprite2D = $Sprite
 
@@ -51,6 +63,7 @@ func _ready() -> void:
 	_velocity = direction * speed
 	add_to_group("projectile")
 	body_entered.connect(_on_body_entered)
+	area_entered.connect(_on_area_entered)
 	_face(direction)
 
 
@@ -93,6 +106,16 @@ func _physics_process(delta: float) -> void:
 		sprite.frame = int(_t * frame_fps) % sprite.hframes
 
 
+## Ropes are areas (they don't stop a walking player), so a shot meets them
+## here rather than in `_on_body_entered`. Only a parried shot cuts one: its
+## mask gains layer 4 when it is turned around, and a cannon's own shot never
+## has it.
+func _on_area_entered(area: Area2D) -> void:
+	if parried and not _reflected and area.has_method("disintegrate"):
+		area.disintegrate(PARRIED_BREAK)
+		_burst()
+
+
 func _on_body_entered(body: Node) -> void:
 	if body == ignore_body:
 		return
@@ -108,14 +131,18 @@ func _on_body_entered(body: Node) -> void:
 	# the shot around instead of consuming it, which is the only way a shot ever
 	# changes sides.
 	if body.has_method("guard_against"):
-		match body.guard_against(damage):
+		match body.guard_against(damage, parryable):
 			2:  # Player.GUARD_PARRY
 				_reflect(body)
 				return
 			1:  # Player.GUARD_BLOCK - damage was applied by the guard
 				_burst()
 				return
-	if body.has_method("take_damage"):
+	# Enemies keep taking ordinary (parry-boosted) damage: this is a puzzle
+	# rule for the things the beam unmakes, not a combat change.
+	if parried and body.has_method("disintegrate") and not body.is_in_group("enemy"):
+		body.disintegrate(PARRIED_BREAK)
+	elif body.has_method("take_damage"):
 		body.take_damage(damage)
 	_burst()
 
@@ -125,6 +152,11 @@ func _on_body_entered(body: Node) -> void:
 ## attack is half the skill and placing the answer is the other half.
 func _reflect(by: Node) -> void:
 	_reflected = true
+	parried = true
+	# Free to hit the cannon that fired it: returning a shot to its sender is
+	# the point of a parry. (The exception only ever existed so a shot would
+	# not burst on its own barrel at birth.)
+	ignore_body = null
 	var dir := -direction
 	if "aim_dir" in by:
 		dir = by.aim_dir

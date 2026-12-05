@@ -1,0 +1,42 @@
+# Level 1 - movement, the door, and one block.
+title = First Steps
+tier = 1
+idea = walk-jump-then-one-block-step
+mechanics = M C
+par = 1
+headroom = 0
+
+[map]
+########################################
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#...................................D..#
+#.........................##############
+#.........................##############
+#.........................##############
+#........#######...#####################
+#..@.....#######...#####################
+########################################
+########################################
+########################################
+
+[hints]
+2,6 A / D  walk.  Space  jumps
+9,5 two tiles up is a jump
+15,6 three across is a\nrunning jump
+19,3 three up is too high.\nLMB makes a block: aim at\nthe floor beside the wall
+31,3 the door is the way on
+
+[solution]
+walk_to 7
+hop R
+walk_to 15
+hop_to 20
+walk_to 23
+throw 0
+hop R
+hop R
+walk_to 36
+expect_door

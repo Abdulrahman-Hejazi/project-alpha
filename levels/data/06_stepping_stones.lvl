@@ -1,0 +1,49 @@
+# Level 6 - build out over a void, a block at a time, at the pool's pace.
+title = Stepping Stones
+tier = 2
+idea = build-where-you-stand
+mechanics = C
+par = 8
+
+[map]
+##################################################
+#................................................#
+#................................................#
+#................................................#
+#................................................#
+#................................................#
+#................................................#
+#..@..........................................D..#
+############.........######.......################
+############.........######.......################
+############.........######.......################
+############.........######.......################
+
+[hints]
+2,2 too wide to bridge from the edge.\nthrow down at the edge: the block sticks.\nstand on it, and throw the next
+27,2 four in the pool, then wait.\nthe bar shows when
+
+[solution]
+walk_to 11
+throw 27
+walk_to 12
+throw 27
+walk_to 13
+throw 27
+walk_to 14
+throw 2
+wait_energy 25
+throw 1
+hop_to 19
+walk_to 26
+wait_energy 25
+throw 27
+walk_to 27
+wait_energy 25
+throw 27
+walk_to 28
+wait_energy 25
+throw 1
+hop_to 33
+walk_to 46
+expect_door

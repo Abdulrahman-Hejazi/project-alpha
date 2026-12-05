@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/level.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://assets/tiles/tileset_stone.tres" id="2_tileset"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://scenes/potion.tscn" id="7_potion"]
 [ext_resource type="PackedScene" path="res://scenes/door.tscn" id="8_door"]
 [ext_resource type="Script" path="res://scripts/sandbox_controls.gd" id="9_controls"]
+[ext_resource type="PackedScene" path="res://scenes/crate.tscn" id="10_crate"]
 
 [node name="Sandbox" type="Node2D"]
 script = ExtResource("1_script")
@@ -34,6 +35,15 @@ tile_set = ExtResource("2_tileset")
 
 [node name="Player" parent="." instance=ExtResource("4_player")]
 position = Vector2(80, 480)
+
+[node name="CrateLow" parent="." instance=ExtResource("10_crate")]
+position = Vector2(40, 472)
+
+[node name="CrateHigh" parent="." instance=ExtResource("10_crate")]
+position = Vector2(40, 456)
+
+[node name="CrateSide" parent="." instance=ExtResource("10_crate")]
+position = Vector2(56, 472)
 
 [node name="PassivePatrol" parent="." instance=ExtResource("5_enemy")]
 position = Vector2(288, 480)

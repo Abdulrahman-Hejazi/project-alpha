@@ -1,0 +1,45 @@
+# Level 11 - the seal is only in line from inside the window, six tiles up.
+title = Line of Sight
+tier = 3
+idea = build-up-to-the-line-of-the-seal
+mechanics = C B W
+budget = 4
+par = 3
+
+[map]
+####################################
+#..................................#
+#..................................#
+#..................................#
+#.............#####................#
+#.................%................#
+#...............b.%................#
+#.............#####................#
+#.............#####................#
+#.............#####................#
+#.............#####................#
+#.............#####................#
+#..@..........#####.............D..#
+####################################
+####################################
+####################################
+
+[hints]
+2,3 the beam stops at the first\nthing it hits. get level with it
+20,3 through, then down
+
+[solution]
+walk_to 10
+throw 31
+throw 2
+hop_to 12
+throw 2
+hop_to 13
+hop R
+walk_to 15
+beam_until 0 Block_16_6
+beam_until 0 Wall_18_6
+beam_until 1 Wall_18_5
+walk_to 20
+walk_to 32
+expect_door

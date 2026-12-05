@@ -328,6 +328,12 @@ func _doors() -> Array:
 	return out
 
 
+## Esc or the pad's Start leaves. Not `ui_cancel`: that carries the pad's B,
+## which in a level is the guard.
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		GameFlow.to_menu()
+	if event.is_action_pressed("leave_level"):
+		_leave()
+
+
+func _leave() -> void:
+	GameFlow.to_menu()

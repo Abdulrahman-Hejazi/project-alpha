@@ -65,7 +65,36 @@ func _ready() -> void:
 	_draw_arm()
 
 
+## Whether the player last stood on each pan. A jump straight up from a pan
+## still weighs on it until the player lands somewhere: counted only while
+## standing, every hop unloaded the pan for half a second and it rose under
+## them - hopping in place pumped a far pan up to a ledge one block short
+## (tester: the par shortcuts on levels 21 and 24). A jump *over* a tray from
+## outside it still does not lean on it, which is what the on-floor rule is for.
+var _riding := {}
+## The pan that moved down on the last physics frame, or null if neither did,
+## and how far it still has to go to its rest.
+var _sank: AnimatableBody2D = null
+var _sink_rest := 0.0
+
+
+## How far `pan` still has to sink before it rests; 0 if it is not sinking.
+## A jump from a sinking pan is the jump from that rest (`Player._launch_velocity()`).
+func sink_remaining(pan: Node) -> float:
+	return _sink_rest if pan != null and pan == _sank else 0.0
+
+
+func _update_riding() -> void:
+	var player := get_tree().get_first_node_in_group("player") as CharacterBody2D
+	if player == null or not player.is_on_floor():
+		return
+	for pan in [pan_left, pan_right]:
+		var column: Area2D = pan.get_node("Load")
+		_riding[pan] = column.overlaps_body(player)
+
+
 func _physics_process(delta: float) -> void:
+	_update_riding()
 	var want_left := _home_left + tilt_target() * travel
 	# The arm is rigid, so the pans move as one: whatever the left one does, the
 	# right one does the opposite by the same amount.
@@ -76,6 +105,8 @@ func _physics_process(delta: float) -> void:
 		step = 0.0
 	pan_left.position.y += step
 	pan_right.position.y -= step
+	_sank = sinking if step != 0.0 else null
+	_sink_rest = absf(want_left - pan_left.position.y) if step != 0.0 else 0.0
 	_draw_arm()
 
 
@@ -129,11 +160,26 @@ func load_on(pan: Node2D) -> float:
 	var area: Area2D = pan.get_node("Load")
 	for body in area.get_overlapping_bodies():
 		if body.is_in_group("player"):
-			if body.is_on_floor():
+			if body.is_on_floor() or _riding.get(pan, false):
 				total += player_weight
-		elif body is RigidBody2D and body.is_in_group("destructible") 				and not body.freeze:
+		elif _is_load(body):
 			total += block_weight
 	return total
+
+
+## Whether a body in a load column weighs anything: a crate, or a created block
+## that has come to rest in a pan.
+##
+## Not every loose block. One still in flight is loose too, and a throw from
+## inside a pan starts in that pan's column - weighed for the frames it took to
+## leave, it jerked the arm, and a crate riding the other pan was knocked
+## through its floor (tester MAJ-1, level 44).
+static func _is_load(body: Node) -> bool:
+	if not (body is RigidBody2D) or body.freeze:
+		return false
+	if body.is_in_group("crate"):
+		return true
+	return body.is_in_group("destructible") and body.get("in_pan") == true
 
 
 ## The arm is a `Line2D` between the two pans rather than a rotated sprite.

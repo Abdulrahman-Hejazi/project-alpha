@@ -37,6 +37,12 @@ var shot := "bullet"
 @export var projectile_speed := 150.0
 ## px/s^2 on the shot. Non-zero arcs it, so a cannon can lob over cover.
 @export var projectile_gravity := 0.0
+## Seconds a shot lives. 3 covers most rooms; a level whose shots must cross
+## further says so (`life=` in its header), as level 5 does so its parry hint
+## works from where it is read (tester MIN-8).
+@export var projectile_lifetime := 3.0
+## Heavy shots cannot be parried, only blocked (`heavy=1` in a level header).
+@export var projectile_parryable := true
 ## Distance from the centre the shot is born at. The shot also carries a
 ## collision exception for this cannon (`Projectile.ignore_body`), which is what
 ## actually stops it bursting on its own barrel - at 14.0 the shot's edge sat
@@ -86,6 +92,11 @@ func _fire() -> void:
 	var shot_node: Area2D = ProjectileScene.instantiate()
 	shot_node.configure(SHOTS[shot], SHOT_FRAMES[shot], dir,
 		projectile_damage, projectile_speed, projectile_gravity)
+	shot_node.lifetime = projectile_lifetime
+	if not projectile_parryable:
+		shot_node.parryable = false
+		shot_node.scale = Vector2(1.5, 1.5)
+		shot_node.get_node("Sprite").modulate = Color(0.75, 0.35, 0.3)
 	shot_node.ignore_body = self  # set before add_child, so _ready() sees it
 	shot_node.global_position = global_position + dir * muzzle_offset
 	get_parent().add_child(shot_node)

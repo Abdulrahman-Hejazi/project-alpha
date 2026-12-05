@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/level.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://assets/tiles/tileset_stone.tres" id="2_tileset"]
@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/door.tscn" id="5_door"]
 [ext_resource type="PackedScene" path="res://scenes/breakable_wall.tscn" id="6_wall"]
 [ext_resource type="PackedScene" path="res://scenes/scale.tscn" id="8_scale"]
+[ext_resource type="PackedScene" path="res://scenes/cannon.tscn" id="9_cannon"]
 
 [node name="Level05" type="Node2D"]
 script = ExtResource("1_script")
@@ -58,11 +59,26 @@ theme_override_font_sizes/font_size = 8
 text = "the heavy side goes down.
 four in the tray lifts you"
 
+[node name="Hint4" type="Label" parent="Hints"]
+offset_left = 268.0
+offset_top = 136.0
+offset_right = 414.0
+offset_bottom = 160.0
+theme_override_colors/font_color = Color(0.604, 0.592, 0.722, 1)
+theme_override_font_sizes/font_size = 8
+text = "Shift  guards.
+raise it as a shot lands"
+
 [node name="BreakableWall1" parent="." instance=ExtResource("6_wall")]
 position = Vector2(456, 184)
 
 [node name="BreakableWall2" parent="." instance=ExtResource("6_wall")]
 position = Vector2(456, 200)
+
+[node name="Cannon" parent="." instance=ExtResource("9_cannon")]
+position = Vector2(552, 200)
+aim_degrees = 180.0
+fire_interval = 2.2
 
 [node name="Scale" parent="." instance=ExtResource("8_scale")]
 position = Vector2(688, 208)

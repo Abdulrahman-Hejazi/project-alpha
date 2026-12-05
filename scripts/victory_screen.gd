@@ -17,14 +17,31 @@ var _t := 0.0
 
 
 func _ready() -> void:
-	$Panel/Sub.text = "%d levels cleared" % GameFlow.LEVELS.size()
+	# From the player's records, not the catalogue (tester COS-1).
+	var done := GameFlow.done_count()
+	$Panel/Sub.text = ("all %d levels cleared" % done) if done == GameFlow.LEVELS.size() \
+		else "%d of %d levels cleared" % [done, GameFlow.LEVELS.size()]
 	$Panel/Buttons/Again.pressed.connect(_again)
 	$Panel/Buttons/Menu.pressed.connect(_menu)
-	$Panel/Buttons/Menu.grab_focus()
+	# The deadzone has to hold for every input, not only Esc (BUG-04): a focused
+	# Button takes ui_accept - Enter, and Space, which is also Jump - straight
+	# away. So the buttons stay disabled, and unfocused, until it has passed.
+	_set_live(false)
+
+
+func _set_live(live: bool) -> void:
+	for b in $Panel/Buttons.get_children():
+		if b is Button:
+			b.disabled = not live
+	if live:
+		$Panel/Buttons/Menu.grab_focus()
 
 
 func _process(delta: float) -> void:
+	var was_dead := _t < DEADZONE
 	_t += delta
+	if was_dead and _t >= DEADZONE:
+		_set_live(true)
 	$Panel/Buttons.modulate.a = clampf(_t / DEADZONE, 0.0, 1.0)
 
 

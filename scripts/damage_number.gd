@@ -19,6 +19,8 @@ const DRIFT := 9.0    ## horizontal spread, so stacked hits don't overlap exactl
 @export var color := Color(0.851, 0.835, 0.906)
 
 var _amount := 0.0
+## A word instead of a number, for `spawn_text()`.
+var _text := ""
 var _t := 0.0
 var _drift := 0.0
 
@@ -46,14 +48,32 @@ static func spawn(host: Node, world_pos: Vector2, amount: float,
 	n.global_position = world_pos
 
 
+## A short word that floats off like a number: why a cast was refused, say
+## (tester MIN-3). Same look and life, so it reads as part of the same system.
+static func spawn_text(host: Node, world_pos: Vector2, text: String,
+		tint: Color = Color(0.851, 0.31, 0.239)) -> void:
+	if host == null or not host.is_inside_tree():
+		return
+	var level := host.get_tree().current_scene
+	if level == null:
+		return
+	if _scene == null:
+		_scene = load("res://scenes/damage_number.tscn")
+	var n: DamageNumber = _scene.instantiate()
+	n._text = text
+	n.color = tint
+	level.add_child(n)
+	n.global_position = world_pos
+
+
 func _ready() -> void:
 	# Round for display only: fractional beam ticks are an implementation detail,
 	# and "7" reads at 480x270 where "6.8" does not.
-	label.text = str(maxi(1, int(roundf(_amount))))
+	label.text = _text if _text != "" else str(maxi(1, int(roundf(_amount))))
 	label.add_theme_color_override("font_color", color)
 	# Centre the label on the hit point. Deferred so the label has measured itself.
 	_centre.call_deferred()
-	_drift = randf_range(-DRIFT, DRIFT)
+	_drift = 0.0 if _text != "" else randf_range(-DRIFT, DRIFT)
 
 
 func _centre() -> void:

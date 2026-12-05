@@ -1,0 +1,64 @@
+# Level 32 - no energy, no regen. Every block is bought with parries.
+title = Borrowed Energy
+tier = 7
+idea = parry-to-pay-for-every-block
+mechanics = N G K C B W
+start_energy = 0
+regen = off
+budget = 3
+par = 3
+window = 0.22
+twist = yes
+
+[map]
+####################################################
+#.....................................#######......#
+#.....................................#######......#
+#.....................................#######......#
+#.....................................#######......#
+#.....................................#######......#
+#.....................................#######......#
+#........................N...............%.........#
+#........................#...............%.....D...#
+#......................#######.....#################
+#.......####...........#######.....#################
+#.......####...........#######.....#################
+#.@.K...####...........#######.....#################
+##############################.....#################
+##############################.....#################
+##############################.....#################
+
+[objects]
+N1 aim=160 interval=1.4 damage=100
+
+[hints]
+1,4 push it, climb it
+13,3 empty, and it won't refill.\na parry pays 15. aim it away:\nbreak the cannon and you are broke
+
+[solution]
+push_to 6
+hop R
+hop R
+walk_to 12
+parry 8
+parry 8
+parry 8
+parry 8
+parry 8
+walk_to 20
+throw 31
+throw 2
+hop_to 22
+wait_fired Cannon1 0.3
+hop_to 23
+hop_to 27
+walk_to 28
+walk_to 29
+throw 27
+walk_to 30
+hop_to 35
+walk_to 39
+beam_until 0 Wall_41_8
+beam_until 1 Wall_41_7
+walk_to 47
+expect_door

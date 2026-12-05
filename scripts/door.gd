@@ -24,6 +24,13 @@ var remaining := 0: set = _set_remaining
 
 var _used := false
 
+## How long the player has to stand at an open door, walled off from it by
+## their own block, before the hint says so.
+const BLOCKED_HINT_DELAY := 0.6
+## How close counts as "at the door": four tiles either side, same floor.
+const BLOCKED_REACH := Vector2(64, 24)
+var _blocked_for := 0.0
+
 
 func _ready() -> void:
 	sprite.texture = DOOR_SHEET
@@ -67,9 +74,41 @@ func _set_remaining(value: int) -> void:
 
 func _refresh() -> void:
 	sprite.modulate = LOCKED_TINT if locked else OPEN_TINT
-	label.visible = locked
+	label.visible = locked or _blocked_for >= BLOCKED_HINT_DELAY
 	if locked:
 		label.text = "%d left" % remaining if remaining > 0 else "sealed"
+	elif label.visible:
+		label.text = "your block is
+in the way"
+
+
+## Created blocks can seal an open exit, and that is kept on purpose - walling
+## yourself in and cutting your way out is a puzzle, and the beam is free, so
+## it is never a soft-lock. What it was not is readable: two blocks in a
+## doorway stop the player 13px short of an exit they can see is open. So a
+## player standing at an open door with one of their own blocks between them
+## and it is told what is in the way.
+func _physics_process(delta: float) -> void:
+	if locked or _used:
+		return
+	var was_showing := _blocked_for >= BLOCKED_HINT_DELAY
+	_blocked_for = _blocked_for + delta if _own_block_in_the_way() else 0.0
+	if (_blocked_for >= BLOCKED_HINT_DELAY) != was_showing:
+		_refresh()
+
+
+func _own_block_in_the_way() -> bool:
+	var player := get_tree().get_first_node_in_group("player") as CharacterBody2D
+	if player == null or not player.is_on_floor():
+		return false
+	var offset := (player.global_position - global_position).abs()
+	if offset.x > BLOCKED_REACH.x or offset.y > BLOCKED_REACH.y:
+		return false
+	var from := player.global_position + Vector2(0, -10)
+	var ray := PhysicsRayQueryParameters2D.create(
+		from, global_position + Vector2(0, -10), 9, [player.get_rid()])
+	var hit := get_world_2d().direct_space_state.intersect_ray(ray)
+	return not hit.is_empty() and hit.collider.get("thrower") == player
 
 
 func _on_body_entered(body: Node) -> void:

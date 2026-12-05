@@ -23,17 +23,17 @@ radius = 4.0
 [node name="Player" type="CharacterBody2D"]
 z_index = 1
 collision_layer = 2
-collision_mask = 9
+collision_mask = 13
 script = ExtResource("1_script")
 
 [node name="Body" type="Sprite2D" parent="."]
 texture = ExtResource("2_body")
 centered = false
-offset = Vector2(-12, -24)
+offset = Vector2(-16, -32)
 hframes = 4
 
 [node name="AimArm" type="Sprite2D" parent="."]
-position = Vector2(4, -13)
+position = Vector2(2, -15)
 texture = ExtResource("3_arm")
 hframes = 32
 

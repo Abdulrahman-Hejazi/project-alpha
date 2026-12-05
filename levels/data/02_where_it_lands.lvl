@@ -1,0 +1,45 @@
+# Level 2 - a block sets where it first hits; the energy pool.
+title = Where It Lands
+tier = 1
+idea = block-sticks-where-it-hits
+mechanics = M C
+par = 5
+
+[map]
+##################################################
+#................................................#
+#................................................#
+#................................................#
+#................................................#
+#.............................................D..#
+#.........######......##......####################
+#.........######......##......####################
+#.........######......##......####################
+#...@.....######......##......####################
+################......##......####################
+################......##......####################
+################......##......####################
+
+[hints]
+2,4 a block sets where\nit first hits.\nhit the wall halfway up
+16,2 a pit too wide to jump?\nthrow at the far wall:\nthe block sticks to it
+25,1 four blocks in the pool.\nthe bar refills.\nthe circle shows each cast
+
+[solution]
+walk_to 7
+throw 2
+hop R
+hop R
+walk_to 15
+throw 27
+throw 2
+hop_to 16
+hop_to 22
+walk_to 23
+throw 27
+wait_energy 25
+throw 2
+hop_to 24
+hop_to 30
+walk_to 46
+expect_door
