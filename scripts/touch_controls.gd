@@ -147,12 +147,18 @@ static var _mouse_in_use := false
 ## A key, a pad or a real mouse: the touch controls step aside.
 static func _hands_back(event: InputEvent) -> bool:
 	if event is InputEventKey:
-		return event.pressed and not event.echo
+		return event.pressed and not event.echo and not is_system_key(event)
 	if event is InputEventJoypadButton:
 		return event.pressed
 	if event is InputEventJoypadMotion:
 		return absf(event.axis_value) > 0.5
 	return _real_mouse(event)
+
+
+## The phone's own keys (Back gesture, volume rocker) arrive as key events, but
+## they don't mean a keyboard is in use.
+static func is_system_key(event: InputEvent) -> bool:
+	return event is InputEventKey and event.keycode in [KEY_BACK, KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_VOLUMEMUTE]
 
 
 static func _real_mouse(event: InputEvent) -> bool:

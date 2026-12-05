@@ -185,8 +185,13 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventJoypadMotion and absf(event.axis_value) < 0.5:
 			return
 		_set_device("gamepad")
-	elif event is InputEventKey:
+	elif event is InputEventKey and not TouchControls.is_system_key(event):
 		_set_device("keyboard")
+	# Android Back reaches here as a ui_cancel action (GameFlow.go_back).
+	if event is InputEventAction and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		GameFlow.to_menu()
+		return
 	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion):
 		return
 	if not event.is_pressed():

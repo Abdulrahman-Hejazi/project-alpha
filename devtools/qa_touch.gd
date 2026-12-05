@@ -228,7 +228,42 @@ func _pause() -> void:
 	_ok(GameFlow.last_go == GameFlow.PUZZLE_HOST, "the R button restarts by touch")
 
 
+func _key(code: Key) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.pressed = true
+	_send(e)
+	await _frames(2)
+	e = e.duplicate()
+	e.pressed = false
+	_send(e)
+	await _frames(2)
+
+
 func _hand_back() -> void:
+	print("== the phone's Back and volume keys are not a keyboard")
+	await _key(KEY_BACK)
+	await _key(KEY_VOLUMEDOWN)
+	_ok(TouchControls.active and touch.visible, "Back and volume keys keep the controls")
+	var sel: Node = load(GameFlow.LEVEL_SELECT).instantiate()
+	add_child(sel)
+	sel.device = "touch"
+	await _frames(2)
+	await _key(KEY_BACK)
+	_ok(sel.device == "touch", "Back keeps the level select in touch mode (%s)" % sel.device)
+	GameFlow.last_go = ""
+	# What GameFlow.go_back sends off a level (a level is loaded here, so
+	# calling it would open the pause menu instead).
+	for pressed in [true, false]:
+		var a := InputEventAction.new()
+		a.action = "ui_cancel"
+		a.pressed = pressed
+		_send(a)
+	await _frames(2)
+	_ok(GameFlow.last_go == GameFlow.MENU, "Back on the level select goes to the menu (%s)" % GameFlow.last_go)
+	sel.queue_free()
+	await _frames(1)
+
 	print("== a keyboard takes over")
 	var e := InputEventKey.new()
 	e.physical_keycode = KEY_D
