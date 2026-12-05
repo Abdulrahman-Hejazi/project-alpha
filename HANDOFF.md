@@ -175,6 +175,42 @@ A to D, all on level 5's balance, were fixed on 2026-10-21; E was withdrawn on
 The runner carried two standing NOTEs
 for a long time and both are now resolved, so a NOTE reappearing is a signal.
 
+## Android (branch `feature/android`, 2026-12-06)
+
+- **Touch controls** (`scripts/touch_controls.gd`, added by the HUD to every
+  level):
+  - A floating joystick on the left; an aim pad, MAKE, BEAM, JUMP and GRD on
+    the right. All of them press the existing input actions, so no gameplay
+    code knows about touch.
+  - They show on a phone, or on the first touch elsewhere, and hide on any
+    key, pad or real mouse.
+  - **Trap:** Godot turns every touch into an emulated left click, which is
+    Create. On touchscreens the mouse buttons are therefore taken out of the
+    input map until a real mouse moves.
+  - It has to happen *before* the tap: Godot counts a press as just-pressed
+    for that tick even if it is released in the same frame.
+  - The player ignores emulated mouse motion (`DEVICE_ID_EMULATION`).
+- **Pause menu** (`scripts/pause_menu.gd`): from the HUD's II button, Android
+  Back (`GameFlow.go_back()`), or the app being backgrounded. Back quits only
+  from the main menu.
+- **Licences screen** (`scenes/licenses.tscn`): built from `Engine.get_*`
+  licence data at runtime. On Android it also shows the AndroidX/Kotlin
+  Apache-2.0 notice from `licenses/Apache-2.0.txt`.
+- **Camera:** the limits now use the real viewport (`Level.limit_camera_for`),
+  so `aspect="expand"` works on 20:9 phones and 4:3 tablets. A room narrower
+  than the screen is centred.
+- **Wide-screen audit:** run `devtools/wide_audit.tscn`. No level needed a fix.
+- **Proof that every level can be finished by touch:** `qa_levels -- touch`
+  replays all 50 solutions through the on-screen controls at par.
+- **Tooling on this machine:**
+  - Android SDK in `%LOCALAPPDATA%\Android\Sdk` (cmdline-tools, platform-tools,
+    build-tools 36.0.0, emulator, the android-35 x86_64 image).
+  - JDK 21; the debug keystore is in `%USERPROFILE%\.android`.
+  - The Android templates are installed. The editor settings point at all of
+    them.
+- **Not done (the owner's):** the release keystore and signing (README,
+  *Release signing*), the final package name, Play Console.
+
 ## Traps, and why they cost so much
 
 Two classes, and both are worth reading before you debug anything.

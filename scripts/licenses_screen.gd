@@ -9,6 +9,8 @@ extends Control
 ## so there is nothing else of anyone's to credit.
 
 const MENU := "res://scenes/main_menu.tscn"
+## Shipped in the Android build only (its export preset includes licenses/*.txt).
+const APACHE := "res://licenses/Apache-2.0.txt"
 
 var text_label: Label = null
 
@@ -70,6 +72,14 @@ static func notices() -> String:
 				out.append("  (c) " + line)
 			out.append("  Licence: " + str(part.get("license", "")))
 		out.append("")
+	if OS.has_feature("android"):
+		out.append("ANDROID LIBRARIES")
+		out.append("")
+		out.append("The Android version also includes the AndroidX libraries")
+		out.append("(c) The Android Open Source Project, and the Kotlin standard")
+		out.append("library (c) JetBrains s.r.o. and Kotlin Programming Language")
+		out.append("contributors, used under the Apache License 2.0 (text below).")
+		out.append("")
 	out.append("LICENCE TEXTS")
 	var info := Engine.get_license_info()
 	var names := info.keys()
@@ -78,6 +88,12 @@ static func notices() -> String:
 		out.append("")
 		out.append("---- %s ----" % n)
 		out.append(info[n])
+	if OS.has_feature("android"):
+		var f := FileAccess.open(APACHE, FileAccess.READ)
+		if f:
+			out.append("")
+			out.append("---- Apache License 2.0 ----")
+			out.append(f.get_as_text())
 	return "\n".join(out)
 
 

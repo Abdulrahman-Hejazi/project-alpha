@@ -1,7 +1,7 @@
 extends Node
 ## Replays every catalogue level's stored solution through real input.
 ##
-##   godot --headless --fixed-fps 60 --path . res://devtools/qa_levels.tscn [-- 03 04]
+##   godot --headless --fixed-fps 60 --path . res://devtools/qa_levels.tscn [-- 03 04] [touch]
 ##
 ## The rule this suite exists for (LEVEL_PLAN.md §6): no level ships unless its
 ## solution can be *played*. Movement, jump, Create, Disintegrate and guard go
@@ -88,7 +88,13 @@ func _ready() -> void:
 	_verbose = only.has("v")
 	if _verbose:
 		only.remove_at(only.find("v"))
-	if only.is_empty() or only.has("reg"):
+	_touch_mode = only.has("touch")
+	if _touch_mode:
+		only.remove_at(only.find("touch"))
+		TouchControls.touchscreen = true
+		TouchControls.active = true
+		print("QA LEVELS: touch mode - every input goes through the on-screen controls")
+	if only.is_empty() and not _touch_mode or only.has("reg"):
 		await _regressions()
 	elif only.has("sc"):
 		await _regression_shortcuts()
@@ -475,7 +481,7 @@ func _regression_seated_crate() -> void:
 		if not plate.is_pressed():
 			problems.append("the crate did not end on the plate")
 		# Walk up to the crate, then keep walking into it for a quarter second.
-		Input.action_press("move_right")
+		_press("move_right")
 		for i in 60:
 			await _frame()
 			var touching := false
@@ -486,14 +492,14 @@ func _regression_seated_crate() -> void:
 				break
 		var crate_x := _crate_x()
 		await _frames(21)
-		Input.action_release("move_right")
+		_release("move_right")
 		await _frames(20)
 		print("        walked into the seated crate for 0.35s: crate x %.1f -> %.1f" % [crate_x, _crate_x()])
 		if not plate.is_pressed():
 			problems.append("a third of a second of walking into it shoved the crate off its plate")
-		Input.action_press("move_right")
+		_press("move_right")
 		await _frames(120)
-		Input.action_release("move_right")
+		_release("move_right")
 		await _frames(30)
 		if plate.is_pressed():
 			problems.append("a held push did not move the crate off the plate")
@@ -677,12 +683,12 @@ func _regression_rim_stand() -> void:
 		var err := await _run_steps(c[2])
 		var top := INF
 		var stood := 0
-		Input.action_press("move_right")
+		_press("move_right")
 		for jump in 4:
 			await _frames(2)
-			Input.action_press("jump")
+			_press("jump")
 			await _frames(12)
-			Input.action_release("jump")
+			_release("jump")
 			for i in 70:
 				await _frame()
 				if not _alive():
@@ -691,7 +697,7 @@ func _regression_rim_stand() -> void:
 				if player.is_on_floor() and player.global_position.y < 175.0 and c[0] != "21_counterweight":
 					stood += 1
 			await _frames(10)
-		Input.action_release("move_right")
+		_release("move_right")
 		var reached: bool = _alive() and top < c[1]
 		print("        rim %s: highest y=%.0f%s%s" % [c[0], top, "  << REACHED THE CORRIDOR" if reached else "",
 			"" if err == "" else " (setup: %s)" % err])
@@ -707,21 +713,21 @@ func _regression_rim_stand() -> void:
 		await _run_steps(l25[2])
 		var top := INF
 		var touched := -1
-		Input.action_press("move_right")
+		_press("move_right")
 		for i in 240:
 			if _alive() and player.is_on_floor() and player.global_position.y < 172.0 and touched < 0:
 				touched = i
 			var want: bool = i < 12 or (touched >= 0 and i >= touched + k and i < touched + k + 12)
 			if want:
-				Input.action_press("jump")
+				_press("jump")
 			else:
-				Input.action_release("jump")
+				_release("jump")
 			await _frame()
 			if not _alive():
 				break
 			top = minf(top, player.global_position.y)
-		Input.action_release("jump")
-		Input.action_release("move_right")
+		_release("jump")
+		_release("move_right")
 		if top < 128.5:
 			problems.append("25 late%d: reached y=%.0f" % [k, top])
 			print("        rim late%d: highest y=%.0f  << REACHED THE CORRIDOR" % [k, top])
@@ -763,24 +769,24 @@ func _regression_pan_bounce() -> void:
 			tried += 1
 			var land := -1
 			var top := INF
-			Input.action_press("move_right")
-			Input.action_press("jump")
+			_press("move_right")
+			_press("jump")
 			for i in 150:
 				await _frame()
 				if not _alive():
 					break
 				if i == 12:
-					Input.action_release("jump")
+					_release("jump")
 				if land < 0 and i > 4 and player.is_on_floor():
 					land = i
 				if land >= 0 and i == land + k:
-					Input.action_press("jump")
+					_press("jump")
 				if land >= 0 and i == land + k + 12:
-					Input.action_release("jump")
+					_release("jump")
 				if land >= 0:
 					top = minf(top, player.global_position.y)
-			Input.action_release("jump")
-			Input.action_release("move_right")
+			_release("jump")
+			_release("move_right")
 			if _verbose or top < 128.5:
 				print("        bounce %s k=%d: landed f%d, highest y=%.1f%s" % [c[0], k, land, top,
 					"" if err == "" else " (setup: %s)" % err])
@@ -904,7 +910,7 @@ func _close() -> void:
 
 func _release_all() -> void:
 	for a in ["move_left", "move_right", "jump", "create", "disintegrate", "block"]:
-		Input.action_release(a)
+		_release(a)
 	_aim_frame = -1
 
 
@@ -926,7 +932,7 @@ func _alive() -> bool:
 ## physics frame - the player re-reads the mouse each frame, and moving changes
 ## where "up-right of me" is on screen.
 func _push_mouse() -> void:
-	if _aim_frame < 0 or not is_instance_valid(player) or not player.is_inside_tree():
+	if _touch_mode or _aim_frame < 0 or not is_instance_valid(player) or not player.is_inside_tree():
 		return
 	var shoulder: Vector2 = player.to_global(player.arm.position)
 	var w: Vector2 = shoulder + Player_frame_dir(_aim_frame) * 100.0
@@ -946,14 +952,92 @@ static func Player_frame_dir(frame: int) -> Vector2:
 
 func _set_aim(f: int) -> void:
 	_aim_frame = f
+	if _touch_mode:
+		# A thumb on the aim pad in the frame's direction, then lifted: the
+		# player keeps the last aimed direction, as with the right stick.
+		var tc := _tc()
+		if tc:
+			var at: Vector2 = tc.aim_centre() + Player_frame_dir(f) * TouchControls.AIM_R * 0.9
+			_screen(3, at, true)
+			await _frames(2)
+			_screen(3, at, false)
 	for i in 3:
 		await _frame()
 
 
+# ------------------------------------------------------------ touch mode ---
+## `-- touch`: every press goes through the on-screen controls (Android D1) as
+## real touch events instead of `Input.action_press`, and aim through the aim
+## pad instead of the mouse. Same solutions, same pars: this is the proof that
+## every level can be finished by touch. Regressions are not run in this mode.
+
+var _touch_mode := false
+var _held := {}
+const FINGER := {"move_left": 1, "move_right": 1, "jump": 2, "create": 4,
+	"disintegrate": 5, "block": 6}
+const BUTTON := {"jump": "jump", "create": "create", "disintegrate": "beam", "block": "guard"}
+
+
+func _tc() -> TouchControls:
+	if not is_instance_valid(player) or not player.is_inside_tree():
+		return null
+	return player.get_node("HUD").touch
+
+
+## A touch at a point on the canvas, sent the way a screen sends it.
+func _screen(index: int, at: Vector2, pressed: bool, drag := false) -> void:
+	var e: InputEvent
+	if drag:
+		e = InputEventScreenDrag.new()
+	else:
+		e = InputEventScreenTouch.new()
+		e.pressed = pressed
+	e.index = index
+	e.position = get_tree().root.get_final_transform() * at
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func _press(a: String) -> void:
+	if not _touch_mode:
+		Input.action_press(a)
+		return
+	if _held.has(a):
+		return
+	var tc := _tc()
+	if tc == null:
+		return
+	if a == "move_left" or a == "move_right":
+		_release("move_right" if a == "move_left" else "move_left")
+		var home: Vector2 = tc._stick_home
+		_screen(1, home, true)
+		_screen(1, home + Vector2(TouchControls.STICK_R * (1.0 if a == "move_right" else -1.0), 0), true, true)
+	else:
+		_screen(FINGER[a], tc.buttons[BUTTON[a]].centre, true)
+	_held[a] = true
+
+
+func _release(a: String) -> void:
+	if not _touch_mode:
+		Input.action_release(a)
+		return
+	if not _held.has(a):
+		return
+	_held.erase(a)
+	var tc := _tc()
+	if tc == null:
+		Input.action_release(a)
+		return
+	if a == "move_left" or a == "move_right":
+		_screen(1, tc._stick_home, false)
+	else:
+		_screen(FINGER[a], tc.buttons[BUTTON[a]].centre, false)
+
+
 func _tap(action: String) -> void:
-	Input.action_press(action)
+	_press(action)
 	await _frame()
-	Input.action_release(action)
+	_release(action)
 	await _frame()
 
 
@@ -974,9 +1058,9 @@ func _do(step: Array) -> String:
 			return await _walk_to(_target_x(a[0]), float(a[1]) if a.size() > 1 else 1.5)
 		"guard_to":
 			# Walk with the guard held the whole way (slower, a third of the damage).
-			Input.action_press("block")
+			_press("block")
 			var err: String = await _walk_to(_target_x(a[0]), 1.5)
-			Input.action_release("block")
+			_release("block")
 			return err
 		"hop":
 			return await _hop(1 if a[0] == "R" else -1, INF)
@@ -1048,23 +1132,23 @@ func _walk_to(x: float, tol: float) -> String:
 		var dx := x - player.global_position.x
 		if absf(dx) <= tol:
 			break
-		Input.action_release("move_left")
-		Input.action_release("move_right")
-		Input.action_press("move_right" if dx > 0.0 else "move_left")
+		_release("move_left")
+		_release("move_right")
+		_press("move_right" if dx > 0.0 else "move_left")
 		await _frame()
 		if not _alive():
 			break
 		if absf(player.global_position.x - last) < 0.05:
 			stall += 1
 			if stall > 45:
-				Input.action_release("move_left")
-				Input.action_release("move_right")
+				_release("move_left")
+				_release("move_right")
 				return "walking stalled at x=%.1f (wanted %.1f)" % [player.global_position.x, x]
 		else:
 			stall = 0
 		last = player.global_position.x
-	Input.action_release("move_left")
-	Input.action_release("move_right")
+	_release("move_left")
+	_release("move_right")
 	await _settle_on_floor()
 	return ""
 
@@ -1080,28 +1164,28 @@ func _settle_on_floor() -> void:
 func _hop(dir: int, stop_x: float, hold := 1) -> String:
 	var act := "move_right" if dir > 0 else "move_left"
 	if dir != 0:
-		Input.action_press(act)
+		_press(act)
 		await _frame()
-	Input.action_press("jump")
+	_press("jump")
 	await _frame()
 	if hold <= 1:
-		Input.action_release("jump")
+		_release("jump")
 	var left_floor := false
 	for i in 240:
 		if i == hold - 1:
-			Input.action_release("jump")
+			_release("jump")
 		if not _alive():
 			break
 		if dir != 0 and stop_x != INF and Input.is_action_pressed(act):
 			if (player.global_position.x - stop_x) * dir >= -0.5:
-				Input.action_release(act)
+				_release(act)
 		if not player.is_on_floor():
 			left_floor = true
 		elif left_floor:
 			break
 		await _frame()
 	if dir != 0:
-		Input.action_release(act)
+		_release(act)
 	await _settle_on_floor()
 	return "" if left_floor or not _alive() else "the jump never left the floor"
 
@@ -1140,7 +1224,7 @@ func _beam(f: int, secs: float, node_name: String) -> String:
 		if _verbose and target: print("        target ", target.get_path(), " ", target.get_instance_id())
 		if target == null:
 			return "no node named %s" % node_name
-	Input.action_press("disintegrate")
+	_press("disintegrate")
 	var limit := int(secs * 60.0)
 	var gone := false
 	for i in limit:
@@ -1160,7 +1244,7 @@ func _beam(f: int, secs: float, node_name: String) -> String:
 			player.beam_firing(), player.is_blocking(), cs])
 	var hit_at: Vector2 = player.to_global(player.impact.position) if is_instance_valid(player) else Vector2.ZERO
 	var hitting: bool = is_instance_valid(player) and player.impact.visible
-	Input.action_release("disintegrate")
+	_release("disintegrate")
 	await _frames(3)
 	if not _alive():
 		return ""  # the caller reports a death; "still stands" would hide it
@@ -1269,12 +1353,12 @@ func _parry(f: int) -> String:
 			var v: Vector2 = s.get("_velocity") if s.get("_velocity") != null else Vector2.ZERO
 			# Arriving within the next ~5 frames: raise the guard now.
 			if v.dot(d) > 0.0 and d.length() < maxf(14.0, v.length() * 5.0 / 60.0 + 8.0):
-				Input.action_press("block")
+				_press("block")
 				for k in 20:
 					await _frame()
 					if _parried:
 						break
-				Input.action_release("block")
+				_release("block")
 				await _frames(4)
 				if _verbose and _parried:
 					for s2 in _projectiles():
