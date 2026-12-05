@@ -6,11 +6,14 @@ Everything here is deterministic: re-running regenerates byte-identical art.
 Style rules enforced throughout:
   * fixed 40-colour palette (see PAL below), no anti-aliasing, no alpha blending
   * hard 1px ink outlines on every readable silhouette
-  * 16px tile grid, 24x24 character canvas (1.5 tiles tall)
+  * 16px tile grid, 24x24 character canvas (1.5 tiles tall); the player alone is 32x32
   * characters are built from a paper-doll rig (head/torso/arms/legs) so poses
     stay consistent across the cast and new frames are cheap to add
 
 Run:  python assets/tools/pixelforge.py
+
+Files listed in assets/handmade.txt (hand-made / Blender art) are skipped, never
+overwritten. Bring such art in with assets/tools/import_art.py.
 """
 
 import math
@@ -214,11 +217,48 @@ def grid_art(rows, slots):
     return im
 
 
+# Hand-made art (e.g. Blender exports brought in by tools/import_art.py) is listed
+# in assets/handmade.txt, one assets/-relative path per line, '#' for comments.
+# Listed files are never overwritten here; everything else is still generated,
+# so placeholders keep existing for art that is not drawn yet.
+MANIFEST = os.path.join(ROOT, "handmade.txt")
+
+
+def manifest_key(entry):
+    """Normalise a manifest line or path to the form 'sprites/player/x.png'."""
+    entry = entry.strip().replace("\\", "/")
+    for prefix in ("res://assets/", "res://", "assets/"):
+        if entry.startswith(prefix):
+            entry = entry[len(prefix):]
+            break
+    return entry.lstrip("./").lower()
+
+
+def load_manifest(path=MANIFEST):
+    keys = set()
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.split("#", 1)[0].strip()
+                if line:
+                    keys.add(manifest_key(line))
+    return keys
+
+
+HANDMADE = load_manifest()
+SKIPPED = []
+
+
 def save(im, *parts):
     path = os.path.join(ROOT, *parts)
+    rel = os.path.relpath(path, ROOT)
+    if manifest_key(rel) in HANDMADE:
+        SKIPPED.append(rel)
+        print("  %-52s SKIPPED (hand-made, see handmade.txt)" % rel)
+        return path
     os.makedirs(os.path.dirname(path), exist_ok=True)
     im.save(path)
-    print("  %-52s %dx%d" % (os.path.relpath(path, ROOT), im.width, im.height))
+    print("  %-52s %dx%d" % (rel, im.width, im.height))
     return path
 
 
@@ -232,6 +272,18 @@ def save(im, *parts):
 
 CHAR_W = CHAR_H = 24
 SHOULDER = (16, 11)
+
+# The player is drawn on a larger 32x32 canvas so the real art can carry more
+# detail than the enemies. The placeholder is the 24px rig scaled up by 4/3 with
+# nearest-neighbour *before* outlining, so the outline stays 1px.
+# PLAYER_SHOULDER is the pixel the aim arm pivots on in the 32x32 frame (set by
+# the Blender arm design, lower and further back than the rig's own shoulder).
+# It has to agree with SHOULDER in scripts/player.gd, which stores it relative
+# to the feet origin (16, 32) as (2, -15); facing left the flipped body puts it
+# on pixel 31 - 18 = 13, i.e. x = -3 (SHOULDER_LEFT_X).
+# The gameplay hitbox is unchanged (10x20) - only the art got bigger.
+PLAYER_W = PLAYER_H = 32
+PLAYER_SHOULDER = (18, 17)
 
 HEAD_HAIR = [
     "..kkkk..",
@@ -382,7 +434,8 @@ def pose(parts, off=None):
     d = o("fl"); blit(im, parts["leg"], 12 + d[0], 16 + d[1])
     d = o("torso"); blit(im, parts["torso"], 8 + d[0], 7 + d[1])
     d = o("head"); blit(im, parts["head"], 8 + d[0], 0 + d[1])
-    d = o("fa"); blit(im, parts["fa"], 14 + d[0], 8 + d[1])
+    fx, fy = parts.get("fa_at", (14, 8))
+    d = o("fa"); blit(im, parts["fa"], fx + d[0], fy + d[1])
     return im
 
 
@@ -413,57 +466,107 @@ ANIM = {
         up(-1, fa=(2, -2)),
         up(0, fa=(1, -1)),
     ],
+    # Guard: weight dropped a pixel, head tucked, front arm hauled back across
+    # the chest and raised. Frame 0 is the braced hold and frame 1 breathes, so
+    # a held block does not read as a freeze-frame. The parry flash is a
+    # modulate in-engine, not a third frame - it has to fire on a 0.18s window
+    # and a sheet cannot be trusted to land on the right frame that fast.
+    "block": [
+        up(1, head=(0, 1), fa=(-3, -1), ba=(-2, 0), bl=(-1, 0), fl=(1, 0)),
+        up(1, head=(0, 1), fa=(-3, 0), ba=(-2, 0), bl=(-1, 0), fl=(1, 0)),
+    ],
 }
 
 
-def character_sheets(name, spec, outdir):
+# The player's AimArm overlay is the front arm only while a hand is in use.
+# At rest the body draws both arms; while aiming, player.gd swaps idle/run/jump
+# to a one-armed `<name>_<anim>_aim.png`. Cast only plays while aiming, so its
+# one sheet is one-armed. Hurt and block stay two-armed.
+PLAYER_ONE_ARMED_ANIMS = ("cast",)
+PLAYER_AIM_VARIANTS = ("idle", "run", "jump")
+
+
+def character_sheets(name, spec, outdir, size=CHAR_W, one_armed=(), aim_variants=(),
+                     cap_at=None):
+    """Every ANIM strip for one cast member. `size` is the square frame edge:
+    24 for enemies, PLAYER_W for the player, whose 24px rig is scaled up.
+    Anims in `one_armed` are drawn without the near arm (just a shoulder cap);
+    anims in `aim_variants` also get a one-armed `<anim>_aim` sheet."""
     parts = build_parts(spec)
+    # one-armed: keep the top two rows of the near arm as a shoulder cap, so the
+    # overlay arm has something to attach to and the coat is not cut open.
+    # `cap_at` (frame-space pixel) moves the cap onto the aim arm's anchor.
+    cap = parts["fa"].crop((0, 0, parts["fa"].width, 2))
+    capped = dict(parts, fa=cap)
+    if cap_at is not None:
+        k = CHAR_W / float(size)  # frame space -> 24px rig space
+        capped["fa_at"] = (round(cap_at[0] * k - cap.width / 2.0),
+                           round(cap_at[1] * k - cap.height / 2.0))
     made = {}
+
+    def sheet(poses, rig):
+        frames = []
+        for o in poses:
+            im = pose(rig, o)
+            if size != CHAR_W:
+                im = im.resize((size, size), Image.NEAREST)
+            frames.append(outline(im))
+        return strip(frames, size, size)
+
     for anim, poses in ANIM.items():
-        frames = [outline(pose(parts, o)) for o in poses]
-        made[anim] = strip(frames, CHAR_W, CHAR_H)
+        made[anim] = sheet(poses, capped if anim in one_armed else parts)
         save(made[anim], outdir, "%s_%s.png" % (name, anim))
+        if anim in aim_variants:
+            save(sheet(poses, capped), outdir, "%s_%s_aim.png" % (name, anim))
     return made
 
 
-# -------------------------------------------------- 8-directional aim arms ---
+# ------------------------------------------------- 32-directional aim arms ---
 #
-# The doc's 8-way aiming works best as a separate arm sprite layered over the
-# body, rather than baking 8 arms into every body frame. One 16x16 cell per
-# direction, pivot dead centre (8, 8) -> place at the body's SHOULDER anchor.
+# Aiming is handled as a separate arm sprite layered over the body, rather than
+# baking the arms into every body frame. One 16x16 cell per direction, pivot
+# dead centre (8, 8) -> place at the body's SHOULDER anchor.
+#
+# 32 directions, 11.25 degrees apart, counter-clockwise from east. The step is
+# finer than the 16px cell obviously supports, but it does survive rasterising:
+# at the 6px glove radius every one of the 32 frames lands a distinct
+# elbow/glove pixel pair, so no two frames come out identical. Neighbouring
+# frames differ by about a pixel, which is what makes the aim read as a sweep
+# rather than as a snap.
 
-DIRS = [
-    ("e",  (1, 0)),
-    ("ne", (1, -1)),
-    ("n",  (0, -1)),
-    ("nw", (-1, -1)),
-    ("w",  (-1, 0)),
-    ("sw", (-1, 1)),
-    ("s",  (0, 1)),
-    ("se", (1, 1)),
-]
+AIM_DIRS = 32
 
 AIM_W = AIM_H = 16
 AIM_PIVOT = (8, 8)
 
+# The player's arms match the 32px body: 4/3 the reach and thickness, in a 24x24
+# cell pivoting on its centre (12, 12). Reach 7 is HAND_REACH in player.gd - the
+# beam and the Create throw leave from where the glove is drawn.
+PLAYER_AIM = dict(cell=24, reach=7.0, thick=4, glove_r=2.9, glow_r=1.6)
 
-def aim_arm(sleeve, sleeve_sh, glove, glow):
-    """One 8-frame strip: an arm extended along each of the 8 aim directions."""
+
+def aim_arm(sleeve, sleeve_sh, glove, glow,
+            cell=AIM_W, reach=6.0, thick=3, glove_r=2.2, glow_r=1.2):
+    """One AIM_DIRS-frame strip: an arm extended along each aim direction.
+    Square `cell` px frames, pivot at the cell centre."""
     frames = []
-    for _, (dx, dy) in DIRS:
-        im = new(AIM_W, AIM_H)
-        cx, cy = AIM_PIVOT
-        n = math.hypot(dx, dy)
-        ux, uy = dx / n, dy / n
-        ex, ey = cx + ux * 6, cy + uy * 6
+    for i in range(AIM_DIRS):
+        # negated angle: the sheet runs counter-clockwise while the engine's Y
+        # axis points down, so frame i is i steps clockwise in image space.
+        th = -i * (2.0 * math.pi / AIM_DIRS)
+        im = new(cell, cell)
+        cx = cy = cell // 2
+        ux, uy = math.cos(th), math.sin(th)
+        elbow = reach / 2.0
+        ex, ey = cx + ux * reach, cy + uy * reach
         # upper arm reads darker, forearm lighter -> cheap sense of volume
-        line(im, cx, cy, cx + ux * 3, cy + uy * 3, P[sleeve_sh], thick=3)
-        line(im, cx + ux * 3, cy + uy * 3, ex, ey, P[sleeve], thick=3)
-        disc(im, ex, ey, 2.2, P[glove])
+        line(im, cx, cy, cx + ux * elbow, cy + uy * elbow, P[sleeve_sh], thick=thick)
+        line(im, cx + ux * elbow, cy + uy * elbow, ex, ey, P[sleeve], thick=thick)
+        disc(im, ex, ey, glove_r, P[glove])
         # charged palm: the alchemical circle sits in the hand
-        disc(im, ex + ux, ey + uy, 1.2, P[glow])
+        disc(im, ex + ux, ey + uy, glow_r, P[glow])
         frames.append(outline(im))
-    return strip(frames, AIM_W, AIM_H)
+    return strip(frames, cell, cell)
 
 
 # ------------------------------------------------------------ created stuff ---
@@ -507,6 +610,194 @@ def created_floor():
         vline(im, i, 5, 6, P["stone_d"])
         px(im, i, 2, P["gold_hi"])
     return outline(im)
+
+
+def breakable_wall(stages=4):
+    """16x16 x N: a wall tile cracking apart, frame 0 pristine.
+
+    Keyed to health rather than played on a clock, so the player can read how
+    much beam is left to spend before committing more. Built from the same
+    stone_face() language as the level tileset so a breakable tile reads as part
+    of the wall it sits in - the cracks are the only thing that says otherwise.
+    """
+    # Crack seeds, drawn cumulatively: stage N shows every crack up to N, so
+    # damage only ever adds. Hand-placed rather than random, because a crack
+    # that moves between frames reads as noise instead of as breakage.
+    cracks = [
+        [(8, 0), (8, 4), (7, 7)],
+        [(7, 7), (4, 10), (3, 15)],
+        [(7, 7), (11, 9), (13, 14)],
+        [(0, 6), (4, 5), (7, 7)],
+    ]
+    frames = []
+    for i in range(stages):
+        im = new(16, 16)
+        stone_face(im, 0, 0, 16, 16, "stone_m", "stone_l", "stone_d", seed=5)
+        # a dull iron band marks it as the breakable kind at a glance
+        hline(im, 0, 7, 16, P["brown_sh"])
+        hline(im, 0, 8, 16, P["brown"])
+        for c in range(i):
+            pts = cracks[c % len(cracks)]
+            for j in range(len(pts) - 1):
+                x0, y0 = pts[j]
+                x1, y1 = pts[j + 1]
+                line(im, x0, y0, x1, y1, P["void"])
+        if i >= stages - 1:
+            # last stage: punch the corners out so it reads as about to go.
+            # A transparent pixel, not P["void"] - px() ignores a None colour,
+            # and a dark pixel would read as shadow rather than as a hole.
+            for cx, cy in ((0, 0), (15, 0), (0, 15), (15, 15)):
+                disc(im, cx, cy, 1.9, (0, 0, 0, 0))
+        frames.append(im)
+    return strip(frames, 16, 16)
+
+
+def cannon():
+    """24x16, 2 frames: idle, then recoiled. Drawn pointing RIGHT and flipped or
+    rotated in-engine, same contract as every other directional sprite here.
+
+    Built out of the stone/brown language rather than the gold one on purpose:
+    gold is the player's Create colour, and a cannon is level furniture the
+    player did not make. It is destructible, so it carries the stone body that
+    the Disintegrate beam is already taught to eat."""
+    frames = []
+    for recoil in (0, 2):
+        im = new(24, 16)
+        # carriage: a squat wooden block the barrel sits on
+        rect(im, 2, 10, 13, 5, P["brown"])
+        hline(im, 2, 10, 13, P["brown_hi"])
+        hline(im, 2, 14, 13, P["brown_sh"])
+        for i in range(3, 15, 4):
+            vline(im, i, 11, 3, P["brown_sh"])
+        # barrel, shifted back on the recoil frame
+        bx = 5 - recoil
+        rect(im, bx, 4, 15, 7, P["stone_m"])
+        hline(im, bx, 4, 15, P["stone_h"])
+        hline(im, bx, 10, 15, P["stone_d"])
+        # reinforcing bands
+        for i in (bx + 3, bx + 9):
+            vline(im, i, 4, 7, P["stone_l"])
+        # muzzle ring and bore
+        vline(im, bx + 14, 3, 9, P["stone_h"])
+        rect(im, bx + 12, 6, 2, 3, P["void"])
+        # breech glow: the charge sitting in the chamber reads as "armed"
+        glow = "red_hi" if recoil else "red"
+        disc(im, bx + 2, 7, 1.6, P[glow])
+        frames.append(outline(im))
+    return strip(frames, 24, 16)
+
+
+def scale_post():
+    """16x32 pedestal for the balance in level 5: a stone column with a brass
+    pivot cap. Stone and brown rather than gold, for the same reason the cannon
+    is - gold is the player's Create colour, and the scale is furniture they
+    found rather than something they made."""
+    im = new(16, 32)
+    # splayed base, so a tall thin column does not read as floating
+    rect(im, 2, 28, 12, 4, P["stone_m"])
+    hline(im, 2, 28, 12, P["stone_l"])
+    hline(im, 1, 31, 14, P["stone_d"])
+    # shaft
+    stone_face(im, 5, 6, 6, 23, "stone_m", "stone_l", "stone_d", seed=11)
+    vline(im, 5, 6, 23, P["stone_l"])
+    vline(im, 10, 6, 23, P["stone_d"])
+    # collar and pivot cap - the one part that is not stone, so the eye lands on
+    # the thing that actually moves
+    rect(im, 3, 4, 10, 2, P["brown"])
+    hline(im, 3, 4, 10, P["brown_hi"])
+    disc(im, 7.5, 2.5, 2.6, P["brown_sh"])
+    disc(im, 7.5, 2.5, 1.6, P["brown"])
+    px(im, 7, 1, P["brown_hi"])
+    return outline(im)
+
+
+def scale_pan():
+    """48x16 tray that hangs off the balance beam. An open box drawn in wood,
+    because the player has to read at a glance that things go *in* it - a flat
+    platform would read as terrain, and terrain is the one thing in this game
+    that never moves.
+
+    Three tiles wide and deep-sided for physical reasons rather than visual
+    ones: the blocks that go in it stay loose bodies, so a narrow tray makes
+    four of them a tower that topples, and a shallow one lets a block that rides
+    up over another roll straight out."""
+    im = new(48, 16)
+    # floor
+    rect(im, 1, 11, 46, 4, P["brown"])
+    hline(im, 1, 11, 46, P["brown_hi"])
+    hline(im, 1, 14, 46, P["brown_sh"])
+    # sides, tall enough to keep a pile in
+    for x in (1, 45):
+        rect(im, x, 1, 2, 11, P["brown"])
+        vline(im, x, 1, 11, P["brown_hi"])
+    # iron bands where the hangers attach, and planking across the floor
+    for x in (4, 43):
+        vline(im, x, 11, 4, P["stone_l"])
+    for x in range(10, 40, 8):
+        vline(im, x, 12, 2, P["brown_sh"])
+    px(im, 1, 0, P["stone_h"])
+    px(im, 46, 0, P["stone_h"])
+    return outline(im)
+
+
+def scale_beam():
+    """16x6 tileable segment for the balance's arm, drawn along the Line2D the
+    scale builds between its two pans. A sprite would have to be rotated to an
+    arbitrary angle, and this project does not rotate sprites - the beam, the
+    one line in the game that is already drawn this way, is the precedent."""
+    im = new(16, 6)
+    hline(im, 0, 1, 16, P["brown_hi"])
+    hline(im, 0, 2, 16, P["brown"])
+    hline(im, 0, 3, 16, P["brown"])
+    hline(im, 0, 4, 16, P["brown_sh"])
+    for x in range(1, 16, 5):
+        px(im, x, 2, P["stone_l"])
+        px(im, x, 3, P["stone_d"])
+    return im
+
+
+def crate():
+    """16x16 loose crate - the one block that never freezes. Wood, not stone:
+    it has to read as an *object* beside terrain and created blocks at a
+    glance, because it behaves like neither - it is pushed, stacked and falls.
+    A plank face inside a dark frame, with a diagonal brace."""
+    im = new(16, 16)
+    rect(im, 0, 0, 16, 16, P["brown_sh"])
+    rect(im, 2, 2, 12, 12, P["brown"])
+    for y in (5, 9):
+        hline(im, 2, y, 12, P["brown_sh"])
+    for y in (2, 6, 10):
+        hline(im, 2, y, 12, P["brown_hi"])
+    line(im, 2, 13, 13, 2, P["brown_sh"], thick=2)
+    hline(im, 0, 0, 16, P["brown_hi"])
+    vline(im, 0, 0, 16, P["brown_hi"])
+    for cx, cy in ((1, 1), (14, 1), (1, 14), (14, 14)):
+        px(im, cx, cy, P["stone_l"])
+    return outline(im)
+
+
+def potion():
+    """16x16, 4 frames of a slow bob. A pickup has to read as collectable from
+    across a room, so it is the only red object that glows: enemies use red for
+    threat, and the bob plus the highlight are what separate the two."""
+    frames = []
+    for i, dy in enumerate((0, -1, 0, 1)):
+        im = new(16, 16)
+        y = 4 + dy
+        # flask body
+        disc(im, 8, y + 6, 4.2, P["red_sh"])
+        disc(im, 8, y + 6, 3.4, P["red"])
+        disc(im, 7, y + 5, 1.4, P["red_hi"])
+        # neck and cork
+        rect(im, 7, y + 1, 3, 3, P["red_sh"])
+        rect(im, 6, y - 1, 5, 2, P["brown"])
+        hline(im, 6, y - 1, 5, P["brown_hi"])
+        # liquid line, so it reads as a container rather than a ball
+        hline(im, 5, y + 5, 7, P["red_hi"])
+        # sparkle, offset per frame so the bob reads even against a flat wall
+        px(im, 11 if i % 2 else 4, y + 3, P["white"])
+        frames.append(outline(im))
+    return strip(frames, 16, 16)
 
 
 def create_form_anim():
@@ -999,6 +1290,11 @@ def pixel_font(name="pixel_font"):
 
 def save_text(text, *parts):
     path = os.path.join(ROOT, *parts)
+    rel = os.path.relpath(path, ROOT)
+    if manifest_key(rel) in HANDMADE:
+        SKIPPED.append(rel)
+        print("  %-52s SKIPPED (hand-made, see handmade.txt)" % rel)
+        return path
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
@@ -1038,10 +1334,12 @@ def main():
     save_text(fnt, "ui", "pixel_font.fnt")
 
     print("player")
-    character_sheets("player", CAST["player"], "sprites/player")
-    save(aim_arm("coat_hi", "coat", "gold", "gold_hi"),
+    character_sheets("player", CAST["player"], "sprites/player", size=PLAYER_W,
+                     one_armed=PLAYER_ONE_ARMED_ANIMS,
+                     aim_variants=PLAYER_AIM_VARIANTS, cap_at=PLAYER_SHOULDER)
+    save(aim_arm("coat_hi", "coat", "gold", "gold_hi", **PLAYER_AIM),
          "sprites", "player", "player_arm_create.png")
-    save(aim_arm("coat_hi", "coat", "cyan", "cyan_hi"),
+    save(aim_arm("coat_hi", "coat", "cyan", "cyan_hi", **PLAYER_AIM),
          "sprites", "player", "player_arm_disintegrate.png")
 
     print("enemies")
@@ -1067,6 +1365,15 @@ def main():
     save(transmute_circle_anim(), "sprites", "fx", "transmute_circle.png")
     save(door_frames(), "sprites", "objects", "door.png")
 
+    print("level furniture")
+    save(cannon(), "sprites", "objects", "cannon.png")
+    save(breakable_wall(), "sprites", "objects", "breakable_wall.png")
+    save(scale_post(), "sprites", "objects", "scale_post.png")
+    save(scale_pan(), "sprites", "objects", "scale_pan.png")
+    save(scale_beam(), "sprites", "objects", "scale_beam.png")
+    save(potion(), "sprites", "objects", "potion.png")
+    save(crate(), "sprites", "objects", "crate.png")
+
     print("disintegrate fx (right hand)")
     save(beam_core(), "sprites", "fx", "beam_core.png")
     save(beam_muzzle(), "sprites", "fx", "beam_muzzle.png")
@@ -1090,11 +1397,24 @@ def main():
     print("preview")
     build_preview()
 
+    if SKIPPED:
+        print("\nkept %d hand-made file(s) listed in handmade.txt:" % len(SKIPPED))
+        for rel in SKIPPED:
+            print("  " + rel)
+    missing = sorted(k for k in HANDMADE
+                     if not os.path.exists(os.path.join(ROOT, k)))
+    for k in missing:
+        print("WARNING: handmade.txt lists %s but the file does not exist" % k)
+
 
 PREVIEW_ROWS = [
-    ("player idle / run / cast", ["sprites/player/player_idle.png",
-                                  "sprites/player/player_run.png",
-                                  "sprites/player/player_cast.png"]),
+    ("player idle / run / cast / block", ["sprites/player/player_idle.png",
+                                          "sprites/player/player_run.png",
+                                          "sprites/player/player_cast.png",
+                                          "sprites/player/player_block.png"]),
+    ("player one-armed aim sheets  idle / run / jump",
+     ["sprites/player/player_idle_aim.png", "sprites/player/player_run_aim.png",
+      "sprites/player/player_jump_aim.png"]),
     ("player aim arms  create // disintegrate",
      ["sprites/player/player_arm_create.png",
       "sprites/player/player_arm_disintegrate.png"]),
@@ -1114,6 +1434,11 @@ PREVIEW_ROWS = [
       "sprites/objects/created_form.png",
       "sprites/objects/created_wall.png",
       "sprites/objects/created_floor.png"]),
+    ("level furniture: cannon, potion, breakable wall, crate",
+     ["sprites/objects/cannon.png",
+      "sprites/objects/potion.png",
+      "sprites/objects/breakable_wall.png",
+      "sprites/objects/crate.png"]),
     ("disintegrate: beam, muzzle, impact, debris",
      ["sprites/fx/beam_core.png", "sprites/fx/beam_muzzle.png",
       "sprites/fx/beam_impact.png", "sprites/fx/debris.png"]),

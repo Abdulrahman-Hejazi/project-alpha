@@ -1,0 +1,46 @@
+# Level 14 - carve the cracked mass into a stair; cut too much and it's gone.
+title = Carve
+tier = 3
+idea = carve-a-stair-out-of-cracked-stone
+mechanics = B W
+budget = 1
+par = 0
+angles = 2
+
+[map]
+##############################
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#.........................D..#
+#..........%%%################
+#..........%%%################
+#..........%%%################
+#..........%%%################
+#..........%%%################
+#..@.......%%%################
+##############################
+##############################
+##############################
+
+[hints]
+1,4 too tall to climb, too tall to\njump. cut it into steps -\ntwo high at most
+
+[solution]
+walk_to 7
+beam_until 5 Wall_11_7
+walk_to 8
+beam_until 5 Wall_11_8
+beam_until 4 Wall_11_9
+beam_until 3 Wall_11_10
+beam_until 5 Wall_12_7
+walk_to 9
+beam_until 5 Wall_12_8
+walk_to 10
+hop_to 11
+hop_to 12
+hop_to 13
+walk_to 26
+expect_door

@@ -1,0 +1,45 @@
+# Hand-made art: pixelforge.py will NOT overwrite the files listed here.
+# One assets/-relative path per line; '#' starts a comment.
+# Maintained by tools/import_art.py (add with an import, drop with --remove).
+sprites/player/player_block.png
+sprites/player/player_cast.png
+sprites/player/player_hurt.png
+sprites/player/player_idle.png
+sprites/player/player_idle_aim.png
+sprites/player/player_jump.png
+sprites/player/player_jump_aim.png
+sprites/player/player_run.png
+sprites/player/player_run_aim.png
+sprites/player/player_arm_create.png
+sprites/player/player_arm_disintegrate.png
+sprites/objects/crate.png
+sprites/objects/created_form.png
+sprites/objects/created_wall.png
+sprites/objects/breakable_wall.png
+sprites/objects/cannon.png
+sprites/fx/transmute_circle.png
+sprites/objects/door.png
+sprites/fx/beam_core.png
+sprites/fx/beam_muzzle.png
+sprites/objects/scale_beam.png
+sprites/objects/scale_pan.png
+sprites/objects/scale_post.png
+sprites/fx/beam_impact.png
+sprites/fx/debris.png
+tiles/tileset_stone.png
+sprites/projectiles/bullet.png
+tiles/bg_brick.png
+ui/hp_bar_frame.png
+ui/hp_bar_fill.png
+ui/energy_bar_fill.png
+ui/icon_create.png
+ui/icon_disintegrate.png
+ui/level_tile.png
+ui/level_tile_focus.png
+ui/star.png
+ui/shard.png
+ui/lock.png
+ui/tier_tab.png
+ui/panel_frame.png
+ui/progress_pip.png
+ui/next_marker.png

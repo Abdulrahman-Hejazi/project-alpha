@@ -1,0 +1,98 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/scale.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/objects/scale_post.png" id="2_post"]
+[ext_resource type="Texture2D" path="res://assets/sprites/objects/scale_pan.png" id="3_pan"]
+[ext_resource type="Texture2D" path="res://assets/sprites/objects/scale_beam.png" id="4_arm"]
+
+[sub_resource type="RectangleShape2D" id="post_shape"]
+size = Vector2(12, 32)
+
+[sub_resource type="RectangleShape2D" id="pan_floor"]
+size = Vector2(48, 4)
+
+[sub_resource type="RectangleShape2D" id="pan_rim"]
+size = Vector2(2, 10)
+
+[sub_resource type="RectangleShape2D" id="pan_load"]
+size = Vector2(46, 96)
+
+[node name="Scale" type="Node2D"]
+script = ExtResource("1_script")
+
+[node name="Post" type="StaticBody2D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Sprite" type="Sprite2D" parent="Post"]
+position = Vector2(0, -16)
+texture = ExtResource("2_post")
+
+[node name="Collision" type="CollisionShape2D" parent="Post"]
+position = Vector2(0, -16)
+shape = SubResource("post_shape")
+
+[node name="Arm" type="Line2D" parent="."]
+texture_repeat = 2
+width = 6.0
+texture = ExtResource("4_arm")
+texture_mode = 1
+joint_mode = 2
+begin_cap_mode = 0
+end_cap_mode = 0
+
+[node name="PanLeft" type="AnimatableBody2D" parent="."]
+position = Vector2(-64, -32)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Sprite" type="Sprite2D" parent="PanLeft"]
+texture = ExtResource("3_pan")
+
+[node name="Floor" type="CollisionShape2D" parent="PanLeft"]
+position = Vector2(0, 5)
+shape = SubResource("pan_floor")
+
+[node name="RimLeft" type="CollisionShape2D" parent="PanLeft"]
+position = Vector2(-23, -2)
+shape = SubResource("pan_rim")
+
+[node name="RimRight" type="CollisionShape2D" parent="PanLeft"]
+position = Vector2(23, -2)
+shape = SubResource("pan_rim")
+
+[node name="Load" type="Area2D" parent="PanLeft"]
+collision_layer = 0
+collision_mask = 42
+
+[node name="Collision" type="CollisionShape2D" parent="PanLeft/Load"]
+position = Vector2(0, -45)
+shape = SubResource("pan_load")
+
+[node name="PanRight" type="AnimatableBody2D" parent="."]
+position = Vector2(64, -32)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Sprite" type="Sprite2D" parent="PanRight"]
+texture = ExtResource("3_pan")
+
+[node name="Floor" type="CollisionShape2D" parent="PanRight"]
+position = Vector2(0, 5)
+shape = SubResource("pan_floor")
+
+[node name="RimLeft" type="CollisionShape2D" parent="PanRight"]
+position = Vector2(-23, -2)
+shape = SubResource("pan_rim")
+
+[node name="RimRight" type="CollisionShape2D" parent="PanRight"]
+position = Vector2(23, -2)
+shape = SubResource("pan_rim")
+
+[node name="Load" type="Area2D" parent="PanRight"]
+collision_layer = 0
+collision_mask = 42
+
+[node name="Collision" type="CollisionShape2D" parent="PanRight/Load"]
+position = Vector2(0, -45)
+shape = SubResource("pan_load")

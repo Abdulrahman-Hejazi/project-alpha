@@ -72,12 +72,12 @@ func _navigation() -> void:
 	GameFlow.to_level_select()
 	await _settle()
 	_ok(_scene_name() == "LevelSelect", "level select loads (%s)" % _scene_name())
-	var list: VBoxContainer = get_tree().current_scene.get_node("Menu/Levels")
-	_ok(list.get_child_count() == GameFlow.LEVELS.size(),
-		"level select lists every level (%d)" % list.get_child_count())
+	var picker := get_tree().current_scene
+	_ok(picker.focused_level() == 0 and picker.action() == "play",
+		"level select opens on level 1, playable")
 	var locked := 0
-	for b in list.get_children():
-		if b.disabled:
+	for i in GameFlow.LEVELS.size():
+		if not GameFlow.is_unlocked(i):
 			locked += 1
 	_ok(locked == GameFlow.LEVELS.size() - 1,
 		"with fresh progress only level 1 is playable (%d locked)" % locked)
@@ -90,7 +90,14 @@ func _navigation() -> void:
 		_note("the sandbox has no exit door at all, so `door_needs_clear = false` "
 			+ "on it is dead configuration")
 
-	# Walk the whole chain by actually clearing each room and touching the door.
+	# Walk the whole chain by touching each exit for real.
+	#
+	# This loop used to clear each room first, because every level was an
+	# encounter behind a sealed door. The five are a puzzle tutorial now: there
+	# is nothing to kill, and what holds the player back is the route rather than
+	# a counter, so the door being *open* from the first frame is the rule to
+	# check. The level chain itself - load, carry health, advance, unlock - is
+	# unchanged and is what this is really walking.
 	GameFlow.start_game()
 	await _settle()
 	# Carried across the whole chain by the checks below.
@@ -101,12 +108,10 @@ func _navigation() -> void:
 			"level %d loaded (%s)" % [i + 1, scene.name])
 		var door: Door = scene.get_node("Door")
 		var player: CharacterBody2D = scene.get_node("Player")
-		_ok(door.locked, "level %d starts sealed" % (i + 1))
-
-		for e in get_tree().get_nodes_in_group("enemy"):
-			e.disintegrate(9999.0)
-		await _settle()
-		_ok(not door.locked, "level %d unlocks once cleared" % (i + 1))
+		_ok(not door.locked,
+			"level %d's exit is open from the start - the route is the lock" % (i + 1))
+		_ok(get_tree().get_nodes_in_group("enemy").is_empty(),
+			"level %d has nothing to fight" % (i + 1))
 
 		# Health is the run's, not the level's, so a wound taken here has to
 		# still be there on the other side of the door. Take one on every level
@@ -124,19 +129,18 @@ func _navigation() -> void:
 		player.global_position = door.global_position
 		await _settle()
 
-	_ok(_scene_name() == "MainMenu",
-		"finishing the last level returns to the menu (%s)" % _scene_name())
+	# Used to land on the main menu, which made finishing the run
+	# indistinguishable from backing out of a level with Esc.
+	_ok(_scene_name() == "VictoryScreen",
+		"finishing the last level shows the completion screen (%s)" % _scene_name())
 	_ok(GameFlow.unlocked == GameFlow.LEVELS.size() - 1,
 		"the whole run unlocked every level")
-	_note("finishing level 5 drops straight to the main menu - there is no "
-		+ "completion, victory or credits screen, so a full clear just ends")
 
 	GameFlow.to_level_select()
 	await _settle()
-	var list2: VBoxContainer = get_tree().current_scene.get_node("Menu/Levels")
 	var still_locked := 0
-	for b in list2.get_children():
-		if b.disabled:
+	for i in GameFlow.LEVELS.size():
+		if not GameFlow.is_unlocked(i):
 			still_locked += 1
 	_ok(still_locked == 0, "level select shows everything unlocked after a clear")
 
@@ -154,7 +158,7 @@ func _death_and_retry() -> void:
 	_ok(_scene_name() == "DeathScreen", "dying shows the death screen (%s)"
 		% _scene_name())
 	var where: Label = get_tree().current_scene.get_node("Panel/Where")
-	_ok(where.text.contains("mixed squad"),
+	_ok(where.text.contains("unmake"),
 		"death screen names the level: '%s'" % where.text)
 
 	get_tree().current_scene.get_node("Panel/Buttons/Retry").pressed.emit()
@@ -166,8 +170,14 @@ func _death_and_retry() -> void:
 		"retry restores full health - a death is a fresh start, so the carried "
 		+ "health from the level chain must not follow you into it")
 	_ok(p2.energy == p2.max_energy, "retry restores full transmute energy")
-	_ok(get_tree().get_nodes_in_group("enemy").size() == 4,
-		"retry restores the encounter")
+	# There is no encounter to restore any more, so the question is whether the
+	# puzzle is back: level 3 is two loose blocks, two breakable walls across the
+	# corridor and two more sealing the hidden room. A retry that handed the
+	# player a room they had already cleared would be a free pass through it -
+	# and a secret they had already opened would stay open.
+	_ok(get_tree().get_nodes_in_group("destructible").size() == 6,
+		"retry restores the room's six destructibles (%d)"
+			% get_tree().get_nodes_in_group("destructible").size())
 
 	# Dying outside a numbered level. This was a NOTE while player_died clamped
 	# `current` to 0 and the sandbox was reported and retried as level 1. The

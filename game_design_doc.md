@@ -114,3 +114,68 @@ CreatedObjects/
   the base two hands — the doc's "at least one unlockable ability" is not built.
 - Whether the elemental roster stays at four, and how elements map to levels beyond
   the POC's five.
+
+## Superseded by the build (2026-10-11)
+
+This document records decisions as they were taken, so the text above is left as
+written rather than edited to match the code. Where the build has since moved,
+the change is recorded here instead. `TODO.md` carries the reasoning in full.
+
+- **8-directional aiming is now 32-directional.** Three places above specify 8
+  (Create, Disintegrate, and the implementation note about snapping "to the
+  nearest of 8 directions"). The step is 11.25°. The reason is Disintegrate:
+  at the 190px beam range an 8-way step skipped roughly 145px of arc between
+  adjacent angles, so targets sat in the gaps the player could not aim into.
+  Create gained less, because a landed block snaps to the 16px grid regardless.
+
+- **Transmute energy regen is 14/s, not +22/s.** The decision above — resource
+  cost over cooldown or object cap — stands, and so do the pool size (100) and
+  the per-block cost (25). Only the refill rate moved, to make the pace after
+  the opening burst of four a real constraint: ~1.8s a block rather than 1.1s.
+
+- **A third hand ability exists: Block.** Not in this document at all. Holding
+  the guard slows movement and occupies both hands; a hit inside the first
+  0.18s is a perfect block, which takes no damage, refunds transmute energy and
+  parries an incoming shot back along the player's aim. It is the third answer
+  to enemy fire alongside this doc's two (wall it off, or dodge).
+
+- **The project is turning toward a physics puzzle game on mobile.** The
+  five-level combat structure above is Phase 1 and is built. Phase 2 reframes
+  combat as one obstacle among several, adds cannons (fixed emplacements that
+  fire on a clock) and health potions, and targets Android. That direction is
+  not a decision this document took, and it is recorded in `TODO.md`.
+
+- **The level structure above is gone** (2026-10-20). Tutorial / Gunners /
+  Mixed Squad / First Mage / Boss were five encounters behind sealed doors. The
+  five levels are a puzzle tutorial now, with no enemies in them at all: First
+  Steps, The Ditch, Unmake, Down, The Long Way, one idea each. The exits are
+  not gated on clearing anything, because there is nothing to clear - what
+  stands between the player and the door is the route.
+
+  This is the first thing in the build to follow the Phase 2 reframe all the
+  way through rather than alongside it. The gating mechanism, the enemy
+  archetypes and the boss bar all still work and are still tested; they are
+  waiting for the levels that come after the tutorial.
+
+- **Secrets exist** (2026-10-20). Level 3 has a room behind a breakable wall,
+  past its exit, greyed out until the wall comes down. Nothing in this document
+  anticipates optional content — the structure above is five rooms you walk
+  through in order — and it is the first thing in the game that rewards
+  curiosity rather than solving.
+
+- **There is a machine in the game now** (2026-10-20). A balance: two trays on
+  an arm, in level 5. Nothing in this document anticipates one — the world here
+  is terrain you make and unmake, and a balance asks a different question about
+  a created block, which is what it *weighs*. Four blocks in one tray lift the
+  player standing in the other.
+
+  It also puts the first dent in the rule that a created block freezes into
+  terrain on impact: in a tray it stays an object, because terrain cannot be
+  weighed or carried. That is a narrower version of the loose-crate proposal
+  recorded in `TODO.md`, taken only as far as this one machine needed.
+
+- **A level is a drawing, not a list of rectangles** (2026-10-20). The
+  implementation note above describes levels as data expanded at load. The five
+  tutorial levels carry their own tiles in the scene instead, so a level can be
+  opened and read in the editor. `solid_rects` still works, and is still what
+  the sandbox uses.

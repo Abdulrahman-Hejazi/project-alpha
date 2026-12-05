@@ -20,11 +20,25 @@ func _ready() -> void:
 	$Panel/Where.text = "%s %s" % [how, GameFlow.level_name(GameFlow.died_on).to_lower()]
 	$Panel/Buttons/Retry.pressed.connect(_retry)
 	$Panel/Buttons/Menu.pressed.connect(_menu)
-	$Panel/Buttons/Retry.grab_focus()
+	# The deadzone has to hold for every input, not only Esc (BUG-04): a focused
+	# Button takes ui_accept - Enter, and Space, which is also Jump - straight
+	# away. So the buttons stay disabled, and unfocused, until it has passed.
+	_set_live(false)
+
+
+func _set_live(live: bool) -> void:
+	for b in $Panel/Buttons.get_children():
+		if b is Button:
+			b.disabled = not live
+	if live:
+		$Panel/Buttons/Retry.grab_focus()
 
 
 func _process(delta: float) -> void:
+	var was_dead := _t < DEADZONE
 	_t += delta
+	if was_dead and _t >= DEADZONE:
+		_set_live(true)
 	# Fade the buttons in over the deadzone, so they aren't offered before they
 	# will actually respond.
 	$Panel/Buttons.modulate.a = clampf(_t / DEADZONE, 0.0, 1.0)

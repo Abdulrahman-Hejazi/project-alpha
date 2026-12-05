@@ -3,7 +3,8 @@
 # project alpha
 
 2D side-view action RPG POC — see `game_design_doc.md` for the design, `TODO.md`
-for open work, and `assets/ASSETS.md` for the art pipeline.
+for open work, `HANDOFF.md` for where the current phase stands and how to run
+the test suites, and `assets/ASSETS.md` for the art pipeline.
 
 **Source-available, not open source** — readable and playable, not reusable.
 Issues are welcome; see [`COPYRIGHT.md`](COPYRIGHT.md) for the terms.
@@ -20,16 +21,16 @@ touched outside your user profile.
 Windows SmartScreen warns on first run because the executable is unsigned —
 *More info* → *Run anyway*. Signing is not set up and is not planned for the POC.
 
-The link resolves to whatever the newest tagged release is; [v0.1.1][v0.1.1] is
+The link resolves to whatever the newest tagged release is; [v0.2.1][v0.2.1] is
 the current one. Each release's notes carry the `SHA256` of its asset and the
 commit it was built from. Builds are attached to releases rather than committed
 — there are no binaries in git history.
 
-No GitLab account needed — the project is public and the release assets are
+No GitHub account needed — the project is public and the release assets are
 served to anyone.
 
-[latest]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/permalink/latest
-[v0.1.1]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/v0.1.1
+[latest]: https://github.com/Abdulrahman-Hejazi/project-alpha-poc/releases/latest
+[v0.2.1]: https://github.com/Abdulrahman-Hejazi/project-alpha-poc/releases/tag/v0.2.1
 
 ## Run from source
 
@@ -82,7 +83,7 @@ Ship it as a **release asset, not a commit** — a 105 MB binary in git history 
 permanent and unshrinkable:
 
 ```
-glab release create v0.1.0 'build/windows/<name>.zip#Windows 64-bit' --name '...' -F notes.md
+gh release create v0.1.0 'build/windows/<name>.zip#Windows 64-bit' --title '...' -F notes.md
 ```
 
 `/build/` is gitignored, so the output is never staged by accident.
@@ -93,9 +94,10 @@ glab release create v0.1.0 'build/windows/<name>.zip#Windows 64-bit' --name '...
 |---|---|
 | A / D (or ← / →) | Move |
 | Space, W, or ↑ | Jump |
-| **Mouse** | Aim — snapped to the 8 directions the art supports |
+| **Mouse** | Aim — snapped to the 32 directions the art supports |
 | Left mouse (or J) | **Create** — throws a block that freezes into permanent terrain on impact |
-| Right mouse (or K) | **Disintegrate** — continuous beam while held; destroys blocks and enemies. Not incoming shots — those are blocked or dodged |
+| Right mouse (or K) | **Disintegrate** — continuous beam while held; destroys blocks and enemies. Not incoming shots — those are walled off, dodged, or parried |
+| Shift (or L, or middle mouse) | **Block** — raises a guard. Both hands are busy while it is up and you move at 40%. A hit inside the first 0.18s is a **perfect block**: no damage, some transmute energy back, and an incoming shot is parried back along your aim |
 
 Dying ends the run: falling out of the level or dropping to zero health shows the
 death screen, which offers **Retry level** or **Back to menu**. There is no
@@ -111,9 +113,14 @@ consumed once, by the next `Player` to enter the tree.
 Transmute energy is *not* carried: it refills on its own in a few seconds, so
 holding it over would only mean standing still at the start of a level.
 
-Recovery between fights is a planned pickup rather than a free reset at the door
-— see *health potions* in `TODO.md`. Until that exists, a run that reaches level
-5 badly hurt may not be winnable, which is the trade the carry is meant to create.
+Recovery between fights is a pickup rather than a free reset at the door:
+`scenes/potion.tscn`. It declines to be consumed at full health — `Player.heal()`
+reports what it actually restored, and a potion that restored nothing stays
+standing — so walking over one you cannot use does not waste it. They are
+placed in the sandbox only so far. Level 5 now has a cannon, but it is the last
+level and nothing after the cannon can hurt you, so a potion there would heal
+you just before the victory screen; placement waits on the first level that is
+followed by another.
 
 ## Create's limiter: transmute energy
 
@@ -124,7 +131,7 @@ make them: Create spends from a regenerating pool.
 |---|---|---|
 | `max_energy` | 100 | pool size |
 | `create_cost` | 25 | per block — so a full pool is a burst of four |
-| `energy_regen` | 22/s | refill rate — roughly one block every 1.1s sustained |
+| `energy_regen` | 14/s | refill rate — roughly one block every 1.8s sustained |
 | `max_created_blocks` | 24 | **not** a design limit: a perf ceiling well above what the pool allows. Oldest block disintegrates if it is ever hit |
 
 This is the design doc's open "cooldown vs. resource cost vs. object cap" question,
@@ -158,17 +165,36 @@ patient player could always rebuild a tower and stack their way out of the level
 Energy only slows that down; the ceiling ends it. `ceiling_headroom` (in tiles) sets
 how much room is left above the highest tile.
 
+**Everything outside that box is greyed out.** `scripts/out_of_bounds.gd` draws a
+dark sheet over everything past `Level.play_area()` — the same rect the fence is
+built from and the camera is clamped to. It exists because the brick background
+is a `CanvasLayer` that fills the screen whether or not there is level behind
+it, so the void above a short level looked exactly like the room the player was
+standing in, and the edge of the world was invisible until you walked into it.
+Three descriptions of one boundary would be two too many, so the test asserts
+the shade, the fence and the camera all come from the same rect.
+
 ## Level flow
 
 `GameFlow` (autoload, `scripts/game_flow.gd`) owns the level order, progress, and
 death. Levels live in `scenes/levels/`; walking into a `Door` calls
 `GameFlow.next_level()`, and running off the end of the list returns to the menu.
-To add a level: duplicate a level scene, change the exported `solid_rects`, and add
-its path to `GameFlow.LEVELS` — the menu grows a button for it automatically.
+To add a level: duplicate a level scene, draw its tiles into the `Ground` layer,
+move the `Player` and `Door`, and add its path to `GameFlow.LEVELS` — the menu
+grows a button for it automatically.
 
-**The exit is gated on clearing the room.** A `Door` starts sealed and shows how
-many enemies are left; the level unlocks it when the last one dies. Levels that are
-pure traversal set `door_needs_clear = false` (the sandbox does).
+**A level's tiles live in the scene.** The five levels are drawn into the
+`TileMapLayer` and saved with it, so opening one in the editor shows the map, and
+editing the map is editing the level. `scripts/level.gd` paints `solid_rects` only
+into a layer that is **empty**, which is the other way to build a room: a line of
+rectangles instead of a drawing, no editor pass, and nothing to look at until it
+runs. The sandbox is built that way on purpose — its layout changes with every
+experiment — and so is the combat fixture under `devtools/`.
+
+**The exit can be gated on clearing the room.** A `Door` starts sealed and shows
+how many enemies are left; the level unlocks it when the last one dies. The five
+levels and the sandbox set `door_needs_clear = false`: there is nothing in them
+to fight, and what stands between the player and the exit is the route.
 
 **Progress.** Reaching a level unlocks it. `unlocked` is the highest index reached,
 saved to `user://progress.cfg` so it survives a restart. `Start` becomes
@@ -182,28 +208,82 @@ to the menu.
 
 ### The five levels
 
-Built to the doc's level structure. Layouts are chosen against the player's actual
-movement numbers — a jump clears ~39px of height and ~65px of gap — so a 3-tile pit
-is crossable and a shelf more than two tiles up is not.
+**They are a puzzle tutorial, and there is nothing in them to fight.** One idea
+each, in the order the verbs arrive: walk, build, unmake, unmake *downward*, then
+all of it at once. The combat levels they replaced are recorded in `TODO.md`.
 
-| # | Name | Teaches |
-|---|---|---|
-| 1 | Tutorial | Create as a platform. The exit shelf is out of jump range and reachable off two stacked blocks (asserted in `devtools/test_gameplay.gd`) |
-| 2 | Gunners | cover as the answer to incoming fire — Create a wall or use the terrain, since the beam cannot erase a shot — plus one shooter on an unreachable shelf |
-| 3 | Mixed Squad | both hands at once — melee closing while gunners hold the high ground |
-| 4 | First Mage | a fire mage's three-round bursts down a corridor of pillars |
-| 5 | Boss | the combined encounter: an earth mage (`is_boss`) whose lobbed shot arcs *over* cover, plus a wind mage, a water mage, and two humans |
+Layouts are chosen against the player's actual movement numbers — a jump clears
+~39px of height and ~65px of gap, so four tiles across is the most a run-up buys
+and two tiles up is the most a standing jump reaches. Every barrier below is
+asserted against those numbers in `devtools/test_gameplay.gd` rather than against
+the number it was designed from.
 
-Levels are data, not code — every level uses the same `scripts/level.gd` and
-differs only in exported values:
+| # | Name | Teaches | The barrier |
+|---|---|---|---|
+| 1 | First Steps | walk, jump, and Create as a platform | an exit shelf four tiles up, reachable off two stacked blocks |
+| 2 | The Ditch | a thrown block sets where it lands | an eight-tile ditch, twice what a running jump clears |
+| 3 | Unmake | the right hand clears a path | two sealed corridors: one plugged with loose blocks, one with breakable wall — and a third wall, past the exit, that seals a room nobody has to find |
+| 4 | Down | the floor is a wall you can go through | the only way into the exit chamber is two breakable tiles in its ceiling |
+| 5 | The Long Way | all of it, plus weight and the guard | ditch, then a plug with a cannon behind it, then a balance that only lifts you if you load the other tray |
+
+A hint or two is written into each level as a `Label` in world space, placed where
+it is needed rather than at the start. Levels 1–4 have nothing in them that
+attacks. Level 5 has one cannon, on the corridor floor just past its plug, firing
+back along the way you came: while the plug stands it shoots into the plug's
+back, and breaking the plug opens its firing line. A hint by the plug teaches
+the guard, and the cannon is also inside beam range from the hole — two answers.
+
+**A door you have walled off yourself says so.** Your own blocks can seal an open
+exit, and that is allowed — walling yourself in and cutting out is a puzzle, and
+the beam is free. But a player standing near an open door with one of their own
+blocks on the line to it sees "your block is in the way" over the door.
+
+**The hidden room** (`scenes/hidden_room.tscn`, `scripts/hidden_room.gd`) is in
+level 3, two tiles past the exit: a dead end in the rock with two cracked tiles
+in it, and a room behind them. The room is real from the first frame — its air
+and its floor are in the map, and the flood-fill test proves the only way in is
+through the wall — but a grey sheet is drawn over it
+until the seal breaks, then fades out. It finds its own wall (any breakable
+touching its rect) rather than being wired to one by hand, and any hole is
+enough: waiting for the last tile of a two-tile seal would mean telling a player
+who has already looked through the gap that there is nothing there.
+
+The room is **optional** and the test says so: the exit is before it, and
+clearing the plugs that are actually on the route leaves the secret sealed.
+
+**The balance** (`scenes/scale.tscn`, `scripts/scale.gd`) ends level 5. Two trays
+on an arm: load one and the other rises, with the player riding it to the exit
+shelf. It is the first thing in the game that asks what a block *weighs* rather
+than where it is, so the four blocks a full energy pool buys are spent as
+counterweight instead of as floor.
+
+It is **weighed, not simulated**. A pinned `RigidBody2D` arm would be the obvious
+build and does not work: a `CharacterBody2D` has no mass as far as the physics
+server is concerned, so the player could stand in a tray and the arm would never
+notice them. The load on each side is counted instead — a block is worth one, the
+player one — and the trays are moved to match. They are `AnimatableBody2D` with
+`sync_to_physics`, so everything the player can see is still physical: the tray
+carries whatever is standing in it.
+
+The other half of the mechanic is in `created_block.gd`: **a block that lands in
+a tray does not freeze.** Freezing into terrain is what makes a thrown block
+useful everywhere else, and it is exactly wrong here — terrain has no weight, and
+a frozen block would hang in the air the moment the tray moved out from under it.
+A block in a tray joins the landed-block layer without freezing, so blocks pile
+on each other and the player can stand on the pile, and it stays an object for
+good: there is no moment afterwards at which turning it back into wall would be
+right.
+
+Levels are scenes, and every one uses the same `scripts/level.gd`:
 
 | Export | Meaning |
 |---|---|
-| `solid_rects` | solid tile rectangles, in tile coords |
-| `target_cells` | loose blocks to shoot |
+| `solid_rects` | solid tile rectangles, in tile coords — only painted into an empty layer, and empty on all five levels |
+| `breakable_rects` | the same, for breakable walls; the five levels instance `breakable_wall.tscn` by hand instead |
+| `target_cells` | loose blocks to shoot; likewise instanced by hand in a level you want to be able to read |
 | `fall_margin` | drop below the lowest tile before a fall kills you |
-| `door_needs_clear` | gate the exit on defeating every enemy (default on) |
-| `ceiling_headroom` | tiles of room above the highest tile before the ceiling |
+| `door_needs_clear` | gate the exit on defeating every enemy (default on, off in all five) |
+| `ceiling_headroom` | tiles of room above the highest tile before the ceiling — **0** in all five, because a gap over a wall is a route over it |
 
 ## Enemies
 
@@ -248,16 +328,17 @@ ray used to read *clear* through a wall the enemy was touching, because Godot's
 `intersect_ray` ignores a collider the ray starts inside and the muzzle sits 10px
 in front of the body; the query now sets `hit_from_inside`. Melee contact range
 used to drop the Y axis, making it an infinitely tall column rather than a circle,
-so an enemy hit you through the block you were standing on — exactly the cover
-level 1 teaches you to build. Both have live reproductions in
-`devtools/qa_probes.tscn`, which report CLEAR.
+so an enemy hit you through the block you were standing on. Both have live
+reproductions in `devtools/qa_probes.tscn`, which report CLEAR.
 
 **The beam reaches bodies in contact with you.** Its cast starts `CONTACT_REACH`
-(16px) *behind* the hand rather than at it. Nothing stops an enemy standing
-inside the player — the player's collision mask excludes the enemy layer, so the
-two walk through each other — and a cast that began 10px in front swept straight
-past a body in the player's own cell. An enemy that closed to contact was
-unhittable at exactly the moment it was most dangerous. The cast is lengthened to
+(16px) *behind* the hand rather than at it. A body in contact with the player —
+an enemy pressed against them, a block they have been shoved into — sits level
+with or behind a cast that begins 10px in front, and such a cast swept straight
+past it. An enemy that closed to contact was unhittable at exactly the moment it
+was most dangerous. (The player and enemies collide as of 2026-10-24; they used
+to walk through each other, which made this worse, but contact still puts an
+enemy inside the first 10px.) The cast is lengthened to
 match, so forward reach is unchanged, and anything found behind the hand that
 cannot be disintegrated (a wall at your back) is skipped rather than becoming the
 target.
@@ -295,10 +376,10 @@ mush; diagonal shots keep their travel direction, just not a tilted sprite.
 ```
 assets/         generated pixel art + the generator (assets/tools/pixelforge.py)
 assets/ui/      HUD art, the generated bitmap font, and theme.tres
-scenes/         player, enemy, door, created_block, damage_number, fx_burst, menus
-scenes/levels/  level_01 .. level_05
+scenes/         player, enemy, door, created_block, scale, hidden_room, damage_number, fx_burst, menus
+scenes/levels/  level_01 .. level_05 — tiles drawn into each scene, not painted at load
 scripts/        one script per scene, plus the GameFlow autoload
-devtools/       headless checks — never loaded by the game itself
+devtools/       headless checks + combat_room.tscn — never loaded by the game itself
 ```
 
 ## UI font
@@ -321,15 +402,41 @@ a build to ship.
 ```
 godot --headless --path . devtools/check_project.tscn   # every script parses, every scene instantiates
 godot --headless --path . devtools/test_gameplay.tscn   # the rules that are easy to break
+godot --headless --path . devtools/qa_tutorial.tscn     # adversarial pass over the five levels
+godot --headless --path . devtools/qa_sandbox.tscn      # adversarial pass over the sandbox
 godot --headless --path . devtools/qa_probes.tscn       # one repro per known bug
 godot --path . devtools/shot.tscn -- res://scenes/main_menu.tscn out.png 30
 ```
 
 `test_gameplay.tscn` covers the exit gate, the world fence and camera box, the kill
 plane, the boss bar binding, the energy limiter, line-of-fire blocking, level 1's
-two-block jump, that every enemy in every level can be beamed from somewhere the
-player can stand, and that every level can be entered and crossed. It exits
-non-zero on failure, as does `check_project.tscn`.
+two-block jump, that every enemy in every room can be beamed from somewhere the
+player can stand, and that every level can be entered and crossed. It also asserts
+what makes the five levels a tutorial: no enemies, an exit that opens on its own,
+tiles that are in the scene rather than painted at load, and — for each level — the
+one barrier it is built around, measured against what the player can actually do.
+A level whose obstacle can be walked around fails here. It exits non-zero on
+failure, as does `check_project.tscn`.
+
+The rules that are *about* enemies need enemies, and the levels no longer have
+any, so they stage in **`devtools/combat_room.tscn`**: a fixture with a pit, a
+ledge, a gated exit and one of each archetype. It is not on the level chain and
+nothing navigates to it. Tests pick the one enemy they are measuring and free the
+rest — a full roster will otherwise answer the question for them.
+
+`qa_tutorial.tscn` is the adversarial pass over the five levels, and like
+`qa_sandbox.tscn` it is **deliberately not written to pass**: `test_gameplay`
+asks whether each barrier obstructs and whether its intended solution works,
+while this asks the questions a player asks by accident — standing under the
+thing that moves, breaking half of it, running out of energy at the bottom of a
+hole, walling yourself in. It reports PASS / FAIL / BLOCKED, and BLOCKED is the
+serious one: a zone the player cannot get through makes everything past it
+unreachable.
+
+It currently reports **35 pass / 0 fail / 0 blocked**. The four defects it
+found on level 5's balance are fixed, and a fifth (E, the beam) was withdrawn as
+a staging error in the probe; all five are written up in `TODO.md` under *Bugs
+found in testing*. Read that section before changing the balance.
 
 `qa_probes.tscn` is the other half: one live reproduction per entry in TODO.md's
 *Bugs found in testing*, printing REPRO while a defect is present and CLEAR once it

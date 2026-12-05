@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/shard.gd" id="1_script"]
+
+[sub_resource type="CircleShape2D" id="shard_shape"]
+radius = 6.0
+
+[node name="Shard" type="Area2D"]
+collision_layer = 16
+collision_mask = 2
+script = ExtResource("1_script")
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+shape = SubResource("shard_shape")

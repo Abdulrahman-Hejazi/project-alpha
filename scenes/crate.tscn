@@ -1,0 +1,24 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/crate.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/objects/crate.png" id="2_tex"]
+
+[sub_resource type="PhysicsMaterial" id="crate_material"]
+friction = 0.6
+
+[sub_resource type="RectangleShape2D" id="crate_shape"]
+size = Vector2(16, 16)
+
+[node name="Crate" type="RigidBody2D"]
+collision_layer = 8
+collision_mask = 15
+physics_material_override = SubResource("crate_material")
+lock_rotation = true
+can_sleep = false
+script = ExtResource("1_script")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+shape = SubResource("crate_shape")

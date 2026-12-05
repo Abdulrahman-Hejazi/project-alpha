@@ -1,0 +1,46 @@
+# Level 19 - cut a hole in the shelf from below, then push the crate into it.
+title = Drop Zone
+tier = 4
+idea = cut-the-hole-then-push-the-crate-into-it
+mechanics = K C B W
+budget = 1
+par = 1
+
+[map]
+####################################
+#............................#######
+#............................#######
+#............................#######
+#............................#######
+#............................#######
+#............................#######
+#..........K..........#......#######
+#........###########%%##############
+#.............................%....#
+#..@..........................%..D.#
+####################...#############
+####################...#############
+####################...#############
+####################################
+
+[hints]
+1,2 the slot is too wide to hop under\nthat low ceiling, and too deep to climb.\nthe crate on the shelf could help,\nif there were a hole above it
+
+[solution]
+walk_to 18
+beam_until 2 Wall_20_8
+beam_until 2 Wall_21_8
+walk_to 6
+throw 31
+hop_to 8
+hop_to 10
+push_to 19
+walk_to 20
+wait 1.0
+hop_to 21
+hop_to 23
+walk_to 28
+beam_until 0 Wall_30_10
+beam_until 1 Wall_30_9
+walk_to 33
+expect_door

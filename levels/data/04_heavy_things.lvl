@@ -1,0 +1,49 @@
+# Level 4 - crates, and the balance.
+title = Heavy Things
+tier = 1
+idea = crate-step-then-counterweight
+mechanics = K S B
+budget = 0
+par = 0
+headroom = 0
+
+[map]
+############################################
+#.......................................K.##
+#.......................................K.##
+#.......................................%.##
+#.........................................##
+#...................D.....................##
+#.................############............##
+#.................############............##
+#..........###............................##
+#..........###............................##
+#.@.K......###................#.....S.....##
+###############################...#####...##
+############################################
+############################################
+############################################
+
+[objects]
+S1 travel=32 full_tilt=1 load_height=48
+
+[hints]
+1,4 no blocks in this room.\nwalk into a crate to push it
+5,7 stand on it to climb
+30,4 the heavy side goes down.\nyou weigh one crate
+31,7 stand in the tray first,\nthen drop the weight
+
+[solution]
+push_to 9
+hop R
+hop R
+walk_to 28
+hop_to 30
+hop_to 32
+wait 1.0
+walk_to 33
+beam_until 4 Wall_40_3
+wait 2.0
+hop_to 28
+walk_to 20
+expect_door

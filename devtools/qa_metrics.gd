@@ -6,6 +6,13 @@ extends Node
 ##   godot --headless --path . devtools/qa_metrics.tscn
 ##
 ## Reports only; nothing here passes or fails.
+##
+## The combat numbers are measured in `devtools/combat_room.tscn`. They used to
+## be read off whichever level had the right archetype, which stopped meaning
+## anything when the five levels became an enemy-free puzzle tutorial - and one
+## of the enemies this listed, the Archmage, had already been deleted from the
+## game while this still asked a level for it by name.
+const COMBAT := "res://devtools/combat_room.tscn"
 
 const TICK := 1.0 / 60.0
 
@@ -26,28 +33,40 @@ func _settle(frames := 6) -> void:
 		await get_tree().physics_frame
 
 
-## How long a level takes to kill a player who walks in and does nothing. Not a
-## difficulty score, but it does say how much grace each room gives before the
-## first mistake costs you.
+## How long a room takes to kill a player who walks in and does nothing. Not a
+## difficulty score, but it does say how much grace a room gives before the first
+## mistake costs you.
+##
+## Every tutorial level answers "forever", which is the point of them and is
+## worth printing rather than assuming: a tutorial that chips at you while you
+## work out what the buttons do is teaching panic. The number with any content in
+## it is the fixture's.
 func _time_to_die_idle() -> void:
-	print("\n== survival while standing still at the level entrance")
-	for i in GameFlow.LEVELS.size():
-		var level: Node = load(GameFlow.LEVELS[i]).instantiate()
+	print("\n== survival while standing still at the entrance")
+	var rooms: Array[String] = []
+	rooms.append_array(GameFlow.LEGACY_LEVELS)
+	rooms.append(COMBAT)
+	for path in rooms:
+		var level: Node = load(path).instantiate()
 		add_child(level)
 		await _settle()
 		var player: CharacterBody2D = level.get_node("Player")
+		var enemies: int = get_tree().get_nodes_in_group("enemy").size()
+		# 90 seconds where something can reach you, 5 where nothing can: a room
+		# with no enemies has nothing that could change the answer, and five
+		# untouched levels at 90s each is seven minutes of waiting for it.
+		var limit: int = 60 * (90 if enemies > 0 else 5)
 		var frames := 0
-		var limit := 60 * 90  # 90 seconds
 		while player.health > 0.0 and frames < limit:
 			await get_tree().physics_frame
 			frames += 1
 		var hp_left: float = maxf(0.0, player.health)
 		if frames >= limit:
-			print("    level %d: survived 90s untouched at the entrance (hp %.0f)"
-				% [i + 1, hp_left])
+			print("    %-12s %d enemies: untouched after %ds (hp %.0f)"
+				% [level.name, enemies, limit / 60, hp_left])
 		else:
-			print("    level %d: died after %.1fs of standing still"
-				% [i + 1, float(frames) * TICK])
+			print("    %-12s %d enemies: died after %.1fs of standing still"
+				% [level.name, enemies, float(frames) * TICK])
 		level.queue_free()
 		await _settle()
 
@@ -55,12 +74,12 @@ func _time_to_die_idle() -> void:
 ## Sustained-beam time to kill, per archetype, at point blank with a clear line.
 func _time_to_kill() -> void:
 	print("\n== sustained-beam time to kill (beam_dps applied every physics frame)")
-	var level: Node = load("res://scenes/levels/level_05.tscn").instantiate()
+	var level: Node = load(COMBAT).instantiate()
 	add_child(level)
 	await _settle()
 	var player: CharacterBody2D = level.get_node("Player")
-	for node_name in ["SquadGunner", "SquadMelee", "WaterMage", "WindMage",
-			"BossEarthMage"]:
+	for node_name in ["SquadGunner", "SquadMelee", "FireMage", "WaterMage",
+			"WindMage"]:
 		var e: Enemy = level.get_node(node_name)
 		var hp: float = e.max_health
 		var seconds: float = hp / player.beam_dps
@@ -73,7 +92,7 @@ func _time_to_kill() -> void:
 ## What the transmute pool actually affords, in blocks and in seconds.
 func _energy_curve() -> void:
 	print("\n== transmute energy")
-	var level: Node = load("res://scenes/levels/level_01.tscn").instantiate()
+	var level: Node = load(GameFlow.LEGACY_LEVELS[0]).instantiate()
 	add_child(level)
 	await _settle()
 	var player: CharacterBody2D = level.get_node("Player")

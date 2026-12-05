@@ -8,3 +8,6 @@
 
 # Exported builds — attached to tagged Releases, never committed.
 /build/
+
+# Screenshots written by devtools/level_shots.gd - regenerated, never committed.
+/level_shots/

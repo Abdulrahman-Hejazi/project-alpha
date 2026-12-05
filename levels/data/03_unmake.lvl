@@ -1,0 +1,48 @@
+# Level 3 - Disintegrate: rubble, cracked stone, a floor, and a secret.
+title = Unmake
+tier = 1
+idea = beam-rubble-walls-and-floor
+mechanics = B W H
+par = 0
+headroom = 0
+
+[map]
+################################################
+#............###################################
+#............###################################
+#............###################################
+#............###################################
+#............###################################
+#............###################################
+#.............b...%..........###################
+#..@..........b...%..........###################
+#######################%%#######################
+##############hhhh%........................#####
+##############h*hh%.....................D..#####
+################################################
+################################################
+################################################
+
+[hints]
+5,1 RMB  unmakes.\nhold it on the rubble
+1,4 cracked stone takes longer:\nwatch it crack
+6,6 the way on is down
+
+[solution]
+walk_to 12
+beam_until 0 Block_14_8
+beam_until 1 Block_14_7
+walk_to 16
+beam_until 0 Wall_18_8
+beam_until 1 Wall_18_7
+walk_to 22
+beam_until 28 Wall_23_9
+beam_until 30 Wall_24_9
+walk_to 24
+walk_to 20
+beam_until 16 Wall_18_11
+beam_until 15 Wall_18_10
+walk_to 15
+expect_shard
+walk_to 40
+expect_door

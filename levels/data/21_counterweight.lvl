@@ -1,0 +1,58 @@
+# Level 21 - energy as weight: three blocks thrown into the other pan lift you.
+title = Counterweight
+tier = 5
+idea = throw-your-energy-in-as-weight
+mechanics = S K C B W
+budget = 3
+par = 3
+
+[map]
+########################################
+#..........................#############
+#..........................#############
+#..........................#############
+#..........................#############
+#................................%.....#
+#................................%..D..#
+#..........................#############
+#..........................#############
+#..........................#############
+#.......#####..............#############
+#.......#####..............#############
+#.@..K..#####.........S....#############
+##################...###...#############
+########################################
+########################################
+########################################
+########################################
+
+[objects]
+S1 span=48 travel=40 full_tilt=2
+
+[hints]
+1,4 push it, climb it
+13,1 a block in a pan stays loose,\nand weighs what you weigh.\nthrow from the post, then from your pan
+
+[solution]
+push_to 6
+hop R
+hop R
+walk_to 19
+hop_to 21
+hop_to 22
+throw 16
+wait 1.0
+hop_to 25
+wait 1.0
+throw 13
+wait 1.0
+walk_to 25.5
+wait 0.3
+throw 13
+wait 1.5
+hop_to 28
+walk_to 31
+beam_until 0 Wall_33_6
+beam_until 1 Wall_33_5
+walk_to 36
+expect_door

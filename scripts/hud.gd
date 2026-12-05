@@ -18,6 +18,11 @@ const DENIED := Color(0.851, 0.31, 0.239, 1.0)
 
 var _player: Node = null
 var _boss: Node = null
+## Create budget readout (D3). PLACEHOLDER ART: pips drawn in code.
+var pips: BudgetPips = null
+## Instant restart (D5), as a button because the game is heading to touch; the
+## R key does the same. PLACEHOLDER ART: a plain themed button.
+var restart_button: Button = null
 
 
 func _ready() -> void:
@@ -30,6 +35,40 @@ func _ready() -> void:
 	if _player.has_signal("energy_changed"):
 		_player.energy_changed.connect(_on_energy_changed)
 		_on_energy_changed(_player.energy, _player.max_energy)
+	_build_budget()
+	_build_restart()
+
+
+func _build_budget() -> void:
+	pips = BudgetPips.new()
+	pips.name = "BudgetPips"
+	pips.position = Vector2(44, 33)
+	$Root.add_child(pips)
+	if "create_budget" in _player:
+		pips.budget = _player.create_budget
+		pips.used = _player.creates_used
+		_player.creates_changed.connect(func(u: int, b: int):
+			pips.used = u
+			pips.budget = b
+			pips.queue_redraw())
+	pips.visible = pips.budget >= 0
+
+
+func _build_restart() -> void:
+	restart_button = Button.new()
+	restart_button.name = "Restart"
+	restart_button.text = "R"
+	restart_button.tooltip_text = "Restart the level (R)"
+	# Never take keyboard focus: a focused button swallows Space, which is jump.
+	restart_button.focus_mode = Control.FOCUS_NONE
+	restart_button.anchor_left = 1.0
+	restart_button.anchor_right = 1.0
+	restart_button.offset_left = -22.0
+	restart_button.offset_top = 6.0
+	restart_button.offset_right = -6.0
+	restart_button.offset_bottom = 22.0
+	restart_button.pressed.connect(func(): GameFlow.restart_level())
+	$Root.add_child(restart_button)
 
 
 func _on_health_changed(current: float, maximum: float) -> void:
@@ -77,5 +116,10 @@ func _process(_delta: float) -> void:
 		icon_create.modulate = DENIED
 	else:
 		icon_create.modulate = Color.WHITE if _player.can_create() else DIM
-	icon_disintegrate.modulate = (Color.WHITE if Input.is_action_pressed("disintegrate")
-		else DIM)
+	# Lit only while the beam is really out: held, allowed in this level, and not
+	# cancelled by the guard (BUG-08).
+	var firing: bool = _player.beam_firing() if _player.has_method("beam_firing") 		else Input.is_action_pressed("disintegrate")
+	icon_disintegrate.modulate = Color.WHITE if firing else DIM
+	if "create_enabled" in _player:
+		icon_create.visible = _player.create_enabled
+		icon_disintegrate.visible = _player.beam_enabled

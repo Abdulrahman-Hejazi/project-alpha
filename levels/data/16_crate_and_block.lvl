@@ -1,0 +1,41 @@
+# Level 16 - a crate is half a step; a block on top makes it a whole one.
+title = Crate and Block
+tier = 4
+idea = a-block-on-a-crate-is-a-taller-step
+mechanics = K C B W
+budget = 1
+par = 1
+
+[map]
+########################################
+#....................###################
+#.............................%........#
+#.............................%.....D..#
+#....................###################
+#....................###################
+#....................###################
+#.............K......###################
+#.........##############################
+#.........##############################
+#.@..K....##############################
+########################################
+########################################
+########################################
+
+[hints]
+1,2 push a crate to the wall\nand stand on it
+11,1 four tall is one too many\nfor a crate. one block on top
+
+[solution]
+push_to 8
+hop R
+hop R
+push_to 19
+throw 3
+hop_to 20
+hop R
+walk_to 28
+beam_until 0 Wall_30_3
+beam_until 1 Wall_30_2
+walk_to 36
+expect_door
