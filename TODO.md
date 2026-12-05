@@ -1087,7 +1087,8 @@ block into the disposal slot instead.
 
 ## Release
 
-The repo lives at `gitlab.com/Hejazi101/project-alpha-poc`, **public and
+The repo lives at `github.com/Abdulrahman-Hejazi/project-alpha-poc` (moved from
+GitLab on 2026-12-05), **public and
 source-available** — `COPYRIGHT.md` reserves all rights, issues are open, and
 forking and merge requests are disabled. `v0.1.0` has a Windows build attached,
 downloadable without an account. What is left here is presentation, not plumbing.

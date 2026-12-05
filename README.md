@@ -26,11 +26,11 @@ the current one. Each release's notes carry the `SHA256` of its asset and the
 commit it was built from. Builds are attached to releases rather than committed
 — there are no binaries in git history.
 
-No GitLab account needed — the project is public and the release assets are
+No GitHub account needed — the project is public and the release assets are
 served to anyone.
 
-[latest]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/permalink/latest
-[v0.2.1]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/v0.2.1
+[latest]: https://github.com/Abdulrahman-Hejazi/project-alpha-poc/releases/latest
+[v0.2.1]: https://github.com/Abdulrahman-Hejazi/project-alpha-poc/releases/tag/v0.2.1
 
 ## Run from source
 
@@ -83,7 +83,7 @@ Ship it as a **release asset, not a commit** — a 105 MB binary in git history 
 permanent and unshrinkable:
 
 ```
-glab release create v0.1.0 'build/windows/<name>.zip#Windows 64-bit' --name '...' -F notes.md
+gh release create v0.1.0 'build/windows/<name>.zip#Windows 64-bit' --title '...' -F notes.md
 ```
 
 `/build/` is gitignored, so the output is never staged by accident.
