@@ -21,7 +21,7 @@ touched outside your user profile.
 Windows SmartScreen warns on first run because the executable is unsigned —
 *More info* → *Run anyway*. Signing is not set up and is not planned for the POC.
 
-The link resolves to whatever the newest tagged release is; [v0.1.1][v0.1.1] is
+The link resolves to whatever the newest tagged release is; [v0.2.1][v0.2.1] is
 the current one. Each release's notes carry the `SHA256` of its asset and the
 commit it was built from. Builds are attached to releases rather than committed
 — there are no binaries in git history.
@@ -30,7 +30,7 @@ No GitLab account needed — the project is public and the release assets are
 served to anyone.
 
 [latest]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/permalink/latest
-[v0.1.1]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/v0.1.1
+[v0.2.1]: https://gitlab.com/Hejazi101/project-alpha-poc/-/releases/v0.2.1
 
 ## Run from source
 
