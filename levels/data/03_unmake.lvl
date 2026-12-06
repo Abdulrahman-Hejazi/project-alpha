@@ -24,7 +24,7 @@ headroom = 0
 ################################################
 
 [hints]
-5,1 RMB  unmakes.\nhold it on the rubble
+5,1 {RMB|RT|BEAM}  unmakes.\nhold it on the rubble
 1,4 cracked stone takes longer:\nwatch it crack
 6,6 the way on is down
 

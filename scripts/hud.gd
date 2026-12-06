@@ -23,6 +23,10 @@ var pips: BudgetPips = null
 ## Instant restart (D5), as a button because the game is heading to touch; the
 ## R key does the same. PLACEHOLDER ART: a plain themed button.
 var restart_button: Button = null
+## Android: the pause button, its menu, and the on-screen touch controls.
+var pause_button: Button = null
+var pause_menu: PauseMenu = null
+var touch: TouchControls = null
 
 
 func _ready() -> void:
@@ -37,6 +41,10 @@ func _ready() -> void:
 		_on_energy_changed(_player.energy, _player.max_energy)
 	_build_budget()
 	_build_restart()
+	_build_pause()
+	touch = TouchControls.new()
+	touch.name = "Touch"
+	add_child(touch)
 
 
 func _build_budget() -> void:
@@ -58,7 +66,8 @@ func _build_restart() -> void:
 	restart_button = Button.new()
 	restart_button.name = "Restart"
 	restart_button.text = "R"
-	restart_button.tooltip_text = "Restart the level (R)"
+	# No tooltip by touch: a tap would pop it up over the button.
+	InputMode.bind(restart_button, "{Restart the level (R)|Restart the level (Back)|}", "tooltip_text")
 	# Never take keyboard focus: a focused button swallows Space, which is jump.
 	restart_button.focus_mode = Control.FOCUS_NONE
 	restart_button.anchor_left = 1.0
@@ -69,6 +78,27 @@ func _build_restart() -> void:
 	restart_button.offset_bottom = 22.0
 	restart_button.pressed.connect(func(): GameFlow.restart_level())
 	$Root.add_child(restart_button)
+
+
+## Pause (Resume / Restart / Leave), beside Restart. Phones have no Esc key, and
+## Leave was only on Esc and the pad's Start.
+func _build_pause() -> void:
+	pause_menu = PauseMenu.new()
+	pause_menu.name = "PauseMenu"
+	add_child(pause_menu)
+	pause_button = Button.new()
+	pause_button.name = "Pause"
+	pause_button.text = "II"
+	InputMode.bind(pause_button, "{Pause|Pause|}", "tooltip_text")
+	pause_button.focus_mode = Control.FOCUS_NONE
+	pause_button.anchor_left = 1.0
+	pause_button.anchor_right = 1.0
+	pause_button.offset_left = -44.0
+	pause_button.offset_top = 6.0
+	pause_button.offset_right = -28.0
+	pause_button.offset_bottom = 22.0
+	pause_button.pressed.connect(pause_menu.open)
+	$Root.add_child(pause_button)
 
 
 func _on_health_changed(current: float, maximum: float) -> void:
@@ -108,6 +138,7 @@ func _on_boss_gone() -> void:
 # ------------------------------------------------------------------ icons ---
 
 func _process(_delta: float) -> void:
+	_size_corner_buttons(TouchControls.active)
 	if _player == null:
 		return
 	# The Create icon reads the energy pool: lit when a block is affordable, dim
@@ -123,3 +154,22 @@ func _process(_delta: float) -> void:
 	if "create_enabled" in _player:
 		icon_create.visible = _player.create_enabled
 		icon_disintegrate.visible = _player.beam_enabled
+
+
+## Pause and Restart are 16px for a mouse; for a thumb they grow to 28px (about
+## 9 mm on a phone) and move apart so a tap can't hit the wrong one.
+var _corner_big := false
+
+
+func _size_corner_buttons(big: bool) -> void:
+	if big == _corner_big or restart_button == null or pause_button == null:
+		return
+	_corner_big = big
+	var size := 28.0 if big else 16.0
+	var gap := 8.0 if big else 6.0
+	restart_button.offset_right = -6.0
+	restart_button.offset_left = -6.0 - size
+	restart_button.offset_bottom = 6.0 + size
+	pause_button.offset_right = restart_button.offset_left - gap
+	pause_button.offset_left = pause_button.offset_right - size
+	pause_button.offset_bottom = 6.0 + size

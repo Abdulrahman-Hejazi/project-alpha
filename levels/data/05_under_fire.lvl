@@ -28,7 +28,7 @@ N1 aim=180 interval=2.0 phase=1.0 hp=600 life=4.5
 
 [hints]
 1,4 the cannon fires on a clock.\nwait in a trench for a shot to pass
-14,4 Shift  guards: a hit hurts less.\nraise it just as a shot lands\nto parry - a parry pays energy back
+14,4 {Shift|RB|GRD}  guards: a hit hurts less.\nraise it just as a shot lands\nto parry - a parry pays energy back
 30,2 no regen here: parry for\nthe energy to climb.\na block stops a shot
 
 [solution]

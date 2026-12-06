@@ -456,6 +456,10 @@ var _pad_aim := Vector2.ZERO
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
+		# A touch screen also sends mouse motion, made up from the finger. That
+		# finger is on a touch control, not pointing at where to aim.
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		_aim_from_pad = false
 	elif event is InputEventJoypadMotion or event is InputEventJoypadButton:
 		if event is InputEventJoypadMotion and absf(event.axis_value) < 0.35:
@@ -463,6 +467,14 @@ func _input(event: InputEvent) -> void:
 		if not _aim_from_pad:
 			_aim_from_pad = true
 			_pad_aim = Vector2(facing, 0)
+
+
+## The touch aim pad (TouchControls) aims through the same `aim_*` actions as
+## the right stick, so it hands aim to the stick path like a pad does.
+func use_stick_aim() -> void:
+	if not _aim_from_pad:
+		_aim_from_pad = true
+		_pad_aim = Vector2(facing, 0)
 
 
 func _pad_aim_vector() -> Vector2:

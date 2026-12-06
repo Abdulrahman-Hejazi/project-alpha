@@ -88,6 +88,117 @@ gh release create v0.1.0 'build/windows/<name>.zip#Windows 64-bit' --title '...'
 
 `/build/` is gitignored, so the output is never staged by accident.
 
+## Building for Android
+
+Test builds use the placeholder package `com.hejazi.projectalpha.dev`. The real
+package name is chosen before anything goes to a store, and it is permanent
+once published.
+
+**Tools** (all from official sources):
+
+| What | Where it goes |
+|---|---|
+| A JDK, 17 or newer (21 is used) | *Editor Settings → Export → Android → Java SDK Path* |
+| Android SDK: `cmdline-tools/latest`, `platform-tools`, `build-tools/36.0.0`, `platforms/android-36` (plus `emulator` and a system image to test without a phone) | *Android SDK Path*, e.g. `%LOCALAPPDATA%\Android\Sdk` |
+| `android_debug.apk`, `android_release.apk` and `android_source.zip` from `Godot_v4.7.2-stable_export_templates.tpz` | `%APPDATA%\Godot\export_templates\4.7.2.stable\` |
+| A debug keystore (below) | *Debug Keystore*, user `androiddebugkey` |
+
+The debug keystore uses Android's standard, publicly documented debug values,
+so it signs test builds only:
+
+```
+keytool -genkeypair -v -keystore %USERPROFILE%\.android\debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+```
+
+**The preset.** Add an *Android* preset in *Project → Export*. `export_presets.cfg`
+is git-ignored, so it has to be recreated on each machine:
+
+| Setting | Value | Why |
+|---|---|---|
+| `include_filter` | `levels/*.lvl, levels/*.cfg, licenses/*.txt` | the level data, plus the Apache licence text the licences screen shows |
+| `exclude_filter` | as Windows, plus `logo/icon.ico` | |
+| `gradle_build/use_gradle_build` | off | the prebuilt template is enough for an APK |
+| `architectures` | `arm64-v8a` and `x86_64` | phones, and the emulator |
+| `version/name`, `version/code` | `0.2.1`, `2` | the code must go up with every build uploaded to a store |
+| `package/unique_name` | `com.hejazi.projectalpha.dev` | |
+| `package/name` | `Project Alpha (dev)` | |
+| `launcher_icons/*` | `res://logo/android/icon_main.png` (192), `icon_foreground.png`, `icon_background.png`, `icon_monochrome.png` (432) | an adaptive icon |
+| `screen/immersive_mode` | on | hides the system bars |
+| `permissions/*` | all off | the game needs none |
+
+The project settings that matter are already committed: the screen is locked to
+landscape, either way up (`display/window/handheld/orientation=4`); textures are
+imported for ETC2/ASTC (`rendering/textures/vram_compression/import_etc2_astc`);
+and Back no longer quits the app (`application/config/quit_on_go_back=false`,
+handled in `GameFlow.go_back()`).
+
+```
+godot --headless --path . --export-debug "Android" build/android/project-alpha-debug.apk
+adb install -r build/android/project-alpha-debug.apk
+```
+
+### Release signing (the owner does this, once)
+
+A store build has to be signed with a **release keystore**. Every later update
+must be signed with the same key, so losing it means never updating the listing
+again. Never commit it, never paste its passwords into chat, an issue or a
+commit, and keep two backups somewhere other than this machine.
+
+1. Create it, choosing your own passwords when `keytool` asks:
+   `keytool -genkeypair -v -keystore project-alpha-release.keystore -alias project-alpha -keyalg RSA -keysize 4096 -validity 10000`
+2. Store it outside the repo, e.g. `%USERPROFILE%\keys\`, and back it up.
+3. Pass it to Godot through environment variables, so the passwords never land
+   in `export_presets.cfg`. Set them in the shell that runs the export, not
+   system-wide:
+   `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `GODOT_ANDROID_KEYSTORE_RELEASE_USER`
+   (the alias), `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`.
+4. Choose the final package name, bump `version/code`, then
+   `godot --headless --path . --export-release "Android" build/android/project-alpha.apk`.
+5. Google Play wants an `.aab`, not an APK: turn on `gradle_build/use_gradle_build`,
+   set `gradle_build/export_format` to AAB, and install the Android build
+   template (*Project → Install Android Build Template*). That creates
+   `/android/`, which is git-ignored. Google Play App Signing then keeps the
+   key that signs what players download, and your keystore becomes the upload key.
+
+## Touch controls (phones and tablets)
+
+On a phone the on-screen controls are there from the start. On a computer with
+a touchscreen they appear with the first touch. Any key, gamepad or real mouse
+movement hides them again. PLACEHOLDER ART: drawn in code.
+
+| Control | Action |
+|---|---|
+| Left joystick (anywhere in the lower left) | Move |
+| AIM pad (lower right) | Aim. The direction stays after you let go, so line up, then tap MAKE |
+| MAKE | Create |
+| BEAM (hold) | Disintegrate |
+| JUMP | Jump |
+| GRD (hold) | Guard |
+| II, top right | Pause: Resume, Restart, Leave. Android's Back does the same in a level |
+| R, top right | Restart |
+
+A phone's wider screen (`aspect="expand"`) shows more of each level sideways.
+All 50 levels were checked at 20:9, 19.5:9 and 4:3 (`devtools/wide_audit.tscn`):
+every one still scrolls, hidden rooms stay covered, and nothing is given away.
+
+### Hints follow the input in use
+
+Any on-screen wording that names a control follows the last input used, with
+the same rule that shows and hides the touch controls: level hints, the main
+menu's control list, the sandbox's Reset button and the HUD tooltips. It switches
+live, mid-level. A phone starts in touch wording.
+
+| | Keyboard and mouse | Gamepad | Touch |
+|---|---|---|---|
+| Walk / jump | A / D, Space | left stick, A | the stick, JUMP |
+| Create / Disintegrate | LMB / RMB | LT / RT | MAKE / BEAM |
+| Guard | Shift | RB | GRD |
+
+The input in use is tracked by `scripts/input_mode.gd` (autoload `InputMode`).
+To write a hint with per-input wording in a `.lvl` file, put the three wordings
+in a group, `{keyboard|gamepad|touch}`, for example `{Shift|RB|GRD}  guards`.
+`devtools/qa_hints.tscn` checks every hint in all three wordings.
+
 ## Controls
 
 | Input | Action |
@@ -405,6 +516,11 @@ godot --headless --path . devtools/test_gameplay.tscn   # the rules that are eas
 godot --headless --path . devtools/qa_tutorial.tscn     # adversarial pass over the five levels
 godot --headless --path . devtools/qa_sandbox.tscn      # adversarial pass over the sandbox
 godot --headless --path . devtools/qa_probes.tscn       # one repro per known bug
+godot --headless --fixed-fps 60 --path . devtools/qa_touch.tscn       # the touch controls, pause menu and Back
+godot --headless --fixed-fps 60 --path . devtools/qa_hints.tscn       # hints in keyboard, gamepad and touch wording
+godot --headless --fixed-fps 60 --path . devtools/qa_levels.tscn -- touch   # all 50 solutions played through the touch controls
+godot --headless --fixed-fps 60 --path . devtools/wide_audit.tscn     # what 20:9 / 19.5:9 / 4:3 screens show of each level
+godot --path . --resolution 1200x540 devtools/touch_shots.tscn -- 07 20x9   # a level at 20:9 with the touch controls
 godot --path . devtools/shot.tscn -- res://scenes/main_menu.tscn out.png 30
 ```
 

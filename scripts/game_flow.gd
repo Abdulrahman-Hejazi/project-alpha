@@ -254,6 +254,7 @@ func _go(path: String) -> void:
 	last_go = path
 	if _leaving:
 		return
+	get_tree().paused = false
 	_leaving = true
 	get_tree().change_scene_to_file.call_deferred(path)
 	_clear_leaving.call_deferred()
@@ -426,3 +427,36 @@ func reset_progress() -> void:
 	unlocked_changed.emit(unlocked)
 	progress_changed.emit()
 	_save_progress()
+
+
+# ---------------------------------------------------------------- android ---
+
+## Android's Back gesture (project setting quit_on_go_back is off, so it no
+## longer kills the app): in a level it toggles the pause menu, on the main
+## menu it quits, and on every other screen it acts as Cancel, which is "back"
+## there. Going to the background pauses a level.
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			go_back()
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if OS.has_feature("mobile"):
+				var menu := get_tree().get_first_node_in_group("pause_menu")
+				if menu:
+					menu.open()
+
+
+func go_back() -> void:
+	var menu := get_tree().get_first_node_in_group("pause_menu")
+	if menu:
+		menu.toggle()
+		return
+	var scene := get_tree().current_scene
+	if scene and scene.scene_file_path == MENU:
+		get_tree().quit()
+		return
+	for pressed in [true, false]:
+		var e := InputEventAction.new()
+		e.action = "ui_cancel"
+		e.pressed = pressed
+		Input.parse_input_event(e)

@@ -36,7 +36,7 @@ deliberate.
 | 5 | Replace the placeholder sprites with real pixel art | everything in `assets/` is generated and labelled placeholder |
 | 6 | The UI font is generated too | same, for the 5x7 bitmap face |
 | 7 | No audio at all | no sound exists in the project |
-| 8 | Android export preset and `.apk` | needs the SDK and a release keystore that must never be lost |
+| 8 | Android release signing | debug APK, touch controls and preset done on `feature/android` (2026-12-06); the release keystore and final package name are the owner's (README, *Release signing*) |
 | 9 | Write the front-page README | needs the name, a screenshot and a pitch, so it waits on #1 |
 
 ### Waiting on a level that does not exist yet (1)
@@ -969,7 +969,26 @@ to retry an experiment there.
       permanent once published), `README.md`, `COPYRIGHT.md`, and the logo
       wordmark in `logo/`, which spells out the current name.
 
-- [ ] **Add an Android export preset and ship an `.apk`.** There is no Android
+- [ ] **Add an Android export preset and ship an `.apk`.** *Status 2026-12-06,
+      branch `feature/android`:*
+      - **Done:**
+        - touch controls (left stick; aim pad with MAKE and BEAM; JUMP and GRD),
+          with a pause menu and Android Back handling;
+        - the licences screen;
+        - camera limits from the real viewport, plus a wide-screen audit of all
+          50 levels (no fixes needed);
+        - the preset, documented in the README because the file is git-ignored:
+          `com.hejazi.projectalpha.dev`, 0.2.1 / code 2, landscape, ETC2/ASTC,
+          an adaptive icon, no permissions;
+        - a signed debug APK, tested on an emulator;
+        - all 50 levels shown completable by touch (`qa_levels -- touch`).
+      - **Left for the owner:**
+        - the release keystore and signing (README, *Release signing*);
+        - the final package name;
+        - an `.aab` and the Play Console;
+        - real art for the touch controls.
+
+      The original notes follow. There is no Android
       preset at all — `export_presets.cfg` holds exactly one, `[preset.0]`
       Windows Desktop. The groundwork is better than it looks:
       `renderer/rendering_method.mobile` is already `gl_compatibility`, so the
