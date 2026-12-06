@@ -1,6 +1,8 @@
 extends Control
 ## Title screen. Level picking lives on its own screen (scenes/level_select.tscn).
 
+const HINT := "{A/D move   Space jump   Mouse aim   LMB create   RMB disintegrate   Esc menu|L-stick move   A jump   R-stick aim   LT create   RT disintegrate   Start menu|stick move   JUMP jump   AIM pad aim   MAKE create   BEAM disintegrate   II pause}"
+
 func _ready() -> void:
 	$Menu/Start.pressed.connect(GameFlow.start_game)
 	$Menu/Levels.pressed.connect(GameFlow.to_level_select)
@@ -12,6 +14,5 @@ func _ready() -> void:
 	$Menu/Start.text = "Continue - %s" % GameFlow.level_name(GameFlow.next_to_play()) \
 		if GameFlow.done_count() > 0 else "Start"
 	$Menu/Start.grab_focus()
-	# The key list means nothing on a phone; the touch controls show themselves.
-	if OS.has_feature("mobile"):
-		$Hint.visible = false
+	# The control list, for whatever the player is holding.
+	InputMode.bind($Hint, HINT)

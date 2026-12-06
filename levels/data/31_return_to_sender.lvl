@@ -30,7 +30,7 @@ N1 aim=180 interval=1.2 damage=100
 
 [hints]
 1,4 push it, climb it
-12,4 too far to beam, too fast to walk at.\nShift as a shot lands sends it back\nwhere you aim
+12,4 too far to beam, too fast to walk at.\n{Shift|RB|GRD} as a shot lands sends it back\nwhere you aim
 
 [solution]
 push_to 6

@@ -177,6 +177,11 @@ for a long time and both are now resolved, so a NOTE reappearing is a signal.
 
 ## Android (branch `feature/android`, 2026-12-06)
 
+- **Hints follow the input in use** (`scripts/input_mode.gd`, autoload
+  `InputMode`): keyboard, gamepad or touch wording, switching live. Level hints
+  write per-input wording as `{keyboard|gamepad|touch}` groups (L1 x2, L3, L5,
+  L31, L33). The main menu's control list, the sandbox's Reset and the HUD
+  tooltips follow too; there's no R tooltip in touch. Checked by `qa_hints`.
 - **Touch controls** (`scripts/touch_controls.gd`, added by the HUD to every
   level):
   - A floating joystick on the left; an aim pad, MAKE, BEAM, JUMP and GRD on

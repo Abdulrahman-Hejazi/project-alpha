@@ -31,7 +31,7 @@ N1 aim=180 interval=1.0 damage=50 heavy=1
 
 [hints]
 1,4 push it, climb it
-12,3 three hits and you're done.\nthese are too heavy to parry.\nhold Shift: each one hurts\na third as much. slower, though
+12,3 three hits and you're done.\nthese are too heavy to parry.\nhold {Shift|RB|GRD}: each one hurts\na third as much. slower, though
 
 [solution]
 push_to 6

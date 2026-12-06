@@ -304,7 +304,8 @@ func _add_hints() -> void:
 		l.position = Vector2(h.cell * 16)
 		l.add_theme_color_override("font_color", HINT_COLOUR)
 		l.add_theme_font_size_override("font_size", 8)
-		l.text = h.text
+		# `{keyboard|gamepad|touch}` groups follow the input in use, live.
+		InputMode.bind(l, h.text)
 		holder.add_child(l)
 
 

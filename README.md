@@ -181,6 +181,24 @@ A phone's wider screen (`aspect="expand"`) shows more of each level sideways.
 All 50 levels were checked at 20:9, 19.5:9 and 4:3 (`devtools/wide_audit.tscn`):
 every one still scrolls, hidden rooms stay covered, and nothing is given away.
 
+### Hints follow the input in use
+
+Any on-screen wording that names a control follows the last input used, with
+the same rule that shows and hides the touch controls: level hints, the main
+menu's control list, the sandbox's Reset button and the HUD tooltips. It switches
+live, mid-level. A phone starts in touch wording.
+
+| | Keyboard and mouse | Gamepad | Touch |
+|---|---|---|---|
+| Walk / jump | A / D, Space | left stick, A | the stick, JUMP |
+| Create / Disintegrate | LMB / RMB | LT / RT | MAKE / BEAM |
+| Guard | Shift | RB | GRD |
+
+The input in use is tracked by `scripts/input_mode.gd` (autoload `InputMode`).
+To write a hint with per-input wording in a `.lvl` file, put the three wordings
+in a group, `{keyboard|gamepad|touch}`, for example `{Shift|RB|GRD}  guards`.
+`devtools/qa_hints.tscn` checks every hint in all three wordings.
+
 ## Controls
 
 | Input | Action |
@@ -499,6 +517,7 @@ godot --headless --path . devtools/qa_tutorial.tscn     # adversarial pass over 
 godot --headless --path . devtools/qa_sandbox.tscn      # adversarial pass over the sandbox
 godot --headless --path . devtools/qa_probes.tscn       # one repro per known bug
 godot --headless --fixed-fps 60 --path . devtools/qa_touch.tscn       # the touch controls, pause menu and Back
+godot --headless --fixed-fps 60 --path . devtools/qa_hints.tscn       # hints in keyboard, gamepad and touch wording
 godot --headless --fixed-fps 60 --path . devtools/qa_levels.tscn -- touch   # all 50 solutions played through the touch controls
 godot --headless --fixed-fps 60 --path . devtools/wide_audit.tscn     # what 20:9 / 19.5:9 / 4:3 screens show of each level
 godot --path . --resolution 1200x540 devtools/touch_shots.tscn -- 07 20x9   # a level at 20:9 with the touch controls

@@ -19,6 +19,7 @@ extends CanvasLayer
 
 func _ready() -> void:
 	button.pressed.connect(reset)
+	InputMode.bind(button, "{Reset (R)|Reset|Reset}")
 	# Never take keyboard focus. A focused button swallows Space, which is jump,
 	# and the first thing anyone does after clicking Reset is jump.
 	button.focus_mode = Control.FOCUS_NONE

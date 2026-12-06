@@ -20,6 +20,7 @@ config/quit_on_go_back=false
 [autoload]
 
 GameFlow="*res://scripts/game_flow.gd"
+InputMode="*res://scripts/input_mode.gd"
 
 [display]
 

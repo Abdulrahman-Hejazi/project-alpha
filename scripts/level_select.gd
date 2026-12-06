@@ -62,7 +62,7 @@ var tier := 0
 ## The focused column (0-4) in the tile row.
 var column := 0
 ## The last input device: "keyboard", "gamepad" or "touch".
-var device := "touch" if OS.has_feature("mobile") else "keyboard"
+var device: String = InputMode.mode
 
 var _screen: Control
 var _font: Font

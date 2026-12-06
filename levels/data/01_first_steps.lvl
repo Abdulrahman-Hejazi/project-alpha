@@ -23,10 +23,10 @@ headroom = 0
 ########################################
 
 [hints]
-2,6 A / D  walk.  Space  jumps
+2,6 {A / D  walk.  Space  jumps|left stick  walks.  A  jumps|the stick  walks.  JUMP  jumps}
 9,5 two tiles up is a jump
 15,6 three across is a\nrunning jump
-19,3 three up is too high.\nLMB makes a block: aim at\nthe floor beside the wall
+19,3 three up is too high.\n{LMB makes a block: aim at|LT makes a block: aim at|MAKE makes a block: aim at}\nthe floor beside the wall
 31,3 the door is the way on
 
 [solution]

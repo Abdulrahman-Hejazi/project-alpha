@@ -66,7 +66,8 @@ func _build_restart() -> void:
 	restart_button = Button.new()
 	restart_button.name = "Restart"
 	restart_button.text = "R"
-	restart_button.tooltip_text = "Restart the level (R)"
+	# No tooltip by touch: a tap would pop it up over the button.
+	InputMode.bind(restart_button, "{Restart the level (R)|Restart the level (Back)|}", "tooltip_text")
 	# Never take keyboard focus: a focused button swallows Space, which is jump.
 	restart_button.focus_mode = Control.FOCUS_NONE
 	restart_button.anchor_left = 1.0
@@ -88,7 +89,7 @@ func _build_pause() -> void:
 	pause_button = Button.new()
 	pause_button.name = "Pause"
 	pause_button.text = "II"
-	pause_button.tooltip_text = "Pause"
+	InputMode.bind(pause_button, "{Pause|Pause|}", "tooltip_text")
 	pause_button.focus_mode = Control.FOCUS_NONE
 	pause_button.anchor_left = 1.0
 	pause_button.anchor_right = 1.0

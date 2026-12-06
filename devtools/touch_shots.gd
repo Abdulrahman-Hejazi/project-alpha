@@ -6,6 +6,8 @@ extends Node
 ##   godot --path . --resolution 1200x540 res://devtools/touch_shots.tscn -- 01 20x9
 ##
 ## Level 0 is the main menu, -1 the level select, -2 the licences screen.
+## A third argument picks the wording (InputMode): keyboard, gamepad or touch
+## (the default); the touch controls only show in touch.
 ##
 ## Saves `level_shots/touch_<level>_<tag>.png` (level_shots/ is git-ignored).
 
@@ -16,8 +18,10 @@ func _ready() -> void:
 	if which < 0:
 		which = int(args[0]) - 1
 	var tag: String = args[1] if args.size() > 1 else "shot"
-	TouchControls.active = true
-	TouchControls.touchscreen = true
+	var mode: String = args[2] if args.size() > 2 else "touch"
+	TouchControls.active = mode == "touch"
+	TouchControls.touchscreen = mode == "touch"
+	InputMode.set_mode(mode)
 	await get_tree().process_frame
 	if which < 0:
 		var screens := [GameFlow.MENU, GameFlow.LEVEL_SELECT, "res://scenes/licenses.tscn"]
